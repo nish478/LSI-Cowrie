@@ -41,18 +41,18 @@ def _normalize_chunk(chunk):
     return output
 
 
-def normalize_events(events, chunk_size=256):
+def normalize_events(events, chunk_size=256, *, deduplicate=True):
     """Sequential reference; indexes refer to positions in the supplied input."""
-    return _merge(_normalize_chunk(chunk) for chunk in partition_events(events, chunk_size))
+    return _merge((_normalize_chunk(chunk) for chunk in partition_events(events, chunk_size)), deduplicate=deduplicate)
 
 
-def _merge(chunks):
+def _merge(chunks, *, deduplicate=True):
     # A record can reappear after snapshot rotation. Keep its first occurrence.
     seen, result = set(), []
     for chunk in chunks:
         for event in chunk:
             key = (event['timestamp'], event['eventid'], event['session'], event['src_ip'])
-            if key not in seen:
+            if not deduplicate or key not in seen:
                 seen.add(key)
                 result.append(event)
     result.sort(key=lambda item: (item['timestamp'], item['event_index']))

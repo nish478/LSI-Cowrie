@@ -9,6 +9,9 @@ description = "Standalone coherent virtual clock and process-state prototype for
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+siem = ["streamlit>=1.50,<2"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

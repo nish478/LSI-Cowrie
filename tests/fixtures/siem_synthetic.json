@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "description": "Offline deterministic fixture using documentation-only source address 192.0.2.10",
+  "events": [
+    {"eventid":"cowrie.session.connect","timestamp":"2026-11-28T14:22:00Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:01Z","session":"fixture-session","src_ip":"192.0.2.10","username":"fixture-user"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:02Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:03Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:04Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:05Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:06Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:07Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:08Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:09Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.login.failed","timestamp":"2026-11-28T14:22:10Z","session":"fixture-session","src_ip":"192.0.2.10"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:11Z","session":"fixture-session","input":"uname -a"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:12Z","session":"fixture-session","input":"cat /proc/version"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:13Z","session":"fixture-session","input":"free -m"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:14Z","session":"fixture-session","input":"uptime"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:15Z","session":"fixture-session","input":"ps aux"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:16Z","session":"fixture-session","input":"ps -ef"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:17Z","session":"fixture-session","input":"who"},
+    {"eventid":"cowrie.command.input","timestamp":"2026-11-28T14:22:18Z","session":"fixture-session","input":"w"},
+    {"eventid":"cowrie.session.closed","timestamp":"2026-11-28T14:22:19Z","session":"fixture-session"}
+  ]
+}
