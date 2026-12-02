@@ -4,6 +4,8 @@ LSI-Cowrie is a defensive SSH deception research project by NULL-FORGERS. Its sh
 
 The independent SSH auditor checks six consistency contracts (C1 identity, C2 time, C3 memory, C4 processes, C5 sessions, C6 sampling) from command output. A rule-based SOC analyzer classifies correlated inspection patterns without asserting hostile intent. A local dark-theme browser dashboard reads sanitized Cowrie JSON events through a Python API. The synthetic A/B/C evaluation is a controlled fixture comparison, not a measurement of unmodified stock Cowrie.
 
+M7.8 adds a separate, defensive authentication-pattern analyzer. It normalizes sanitized login and session events with a bounded, reusable process pool, then evaluates five deterministic rules on the merged timeline. The dashboard shows observed authentication counts and explainable alerts. An optional offline synthetic benchmark is labeled separately from live measurements. See [M7.8 implementation guide](deployment/m78/README.md).
+
 The lab architecture is: authorized Red Team SSH laptop ? Kali VirtualBox VM running the separate `lsi-cowrie-demo` container ? Cowrie JSON log ? unprivileged SOC reader and sanitized export ? authenticated VirtualBox guest-to-host copy ? localhost dashboard on the ASUS Blue Team laptop. `cowrie-pilot` remains the separate stock baseline. See [Kali deployment](deployment/m71/README.md) and [SOC dashboard setup](deployment/m74/WEB-DASHBOARD.md).
 
 ## Local development

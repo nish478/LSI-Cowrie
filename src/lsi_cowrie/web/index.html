@@ -26,6 +26,16 @@
         <article class="metric alert-metric"><span>PROBE FINDINGS</span><strong id="alert-count">—</strong><small>Pattern matches, intent unknown</small></article>
       </section>
       <div id="empty-state" class="empty-banner" role="status">Disconnected / Waiting for data. Start the Kali log exporter to display observed activity.</div>
+      <section class="panel threat-panel" aria-label="Parallel threat intelligence">
+        <div class="panel-head"><div><p class="eyebrow">AUTHENTICATION TELEMETRY</p><h2>PARALLEL THREAT INTELLIGENCE</h2></div><span id="threat-status" class="section-tag">WAITING</span></div>
+        <div class="threat-metrics">
+          <div><span>ATTEMPTS</span><strong id="threat-attempts">—</strong></div><div><span>FAILURES</span><strong id="threat-failures">—</strong></div>
+          <div><span>ATTEMPTS / SECOND</span><strong id="threat-rate">—</strong></div><div><span>ANALYSIS WORKERS</span><strong id="threat-workers">—</strong></div>
+          <div><span>DISTINCT SOURCES</span><strong id="threat-sources">—</strong></div><div><span>BF ALERTS</span><strong id="threat-alert-count">—</strong></div>
+        </div>
+        <div class="threat-grid"><div><h3>Authentication activity by minute</h3><div id="threat-activity" class="chart"></div></div><div><h3>Attempts by source</h3><div id="threat-sources-chart" class="chart"></div></div><div><h3>Alert distribution by rule</h3><div id="threat-rules" class="chart"></div></div><div><h3>Sequential / parallel benchmark · synthetic only</h3><div id="threat-benchmark" class="chart"></div><p id="benchmark-info" class="muted">No benchmark supplied</p></div></div>
+        <h3>Detection alerts</h3><div id="threat-alerts" class="list"></div>
+      </section>
       <div class="grid">
         <section class="panel timeline"><div class="panel-head"><div><p class="eyebrow">EVENT STREAM</p><h2>Live timeline</h2></div><span class="section-tag">MOST RECENT 40</span></div><div id="timeline" class="list"></div></section>
         <div class="stack">
