@@ -8,6 +8,7 @@ from .renderers import ps_ef, who, w
 from .adapter import (CowrieAdapter, UnsupportedCommand, handle_uptime, handle_free,
                       handle_uname, handle_date, handle_ps, handle_who, handle_w, handle_proc_read)
 from .auditor import SSHAuditor, ParamikoTransport, CommandResult, format_audit_report, audit_report_json
+from .decoy_noise import LivingDecoyNoise
 
 __all__ = ['Persona', 'ProcessTemplate', 'load_persona', 'ClockRegressionError',
            'VirtualMachine', 'Process', 'Snapshot', 'date_u', 'uptime',
@@ -16,7 +17,8 @@ __all__ = ['Persona', 'ProcessTemplate', 'load_persona', 'ClockRegressionError',
            'Session', 'ps_ef', 'who', 'w', 'CowrieAdapter', 'UnsupportedCommand',
            'handle_uptime', 'handle_free', 'handle_uname', 'handle_date',
            'handle_ps', 'handle_who', 'handle_w', 'handle_proc_read',
-           'SSHAuditor', 'ParamikoTransport', 'CommandResult', 'format_audit_report', 'audit_report_json']
+           'SSHAuditor', 'ParamikoTransport', 'CommandResult', 'format_audit_report', 'audit_report_json',
+           'LivingDecoyNoise']
 
 from .baseline_b import BaselineA, BaselineB
 from .evaluation import run_comparison, format_comparison_report, comparison_report_json

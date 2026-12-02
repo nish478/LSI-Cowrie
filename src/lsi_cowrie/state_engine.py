@@ -190,6 +190,24 @@ class VirtualMachine:
         self._sessions_used = False
         self._highest_pid = 1
         self._sshd_daemon_pids: set[int] = set()
+        self._noise_engine = None
+
+    def set_noise_engine(self, engine) -> None:
+        """Opt in to a pure snapshot overlay; disabled unless explicitly set."""
+        from .decoy_noise import LivingDecoyNoise, PID_BASE, CATALOG
+        if engine is not None and not isinstance(engine, LivingDecoyNoise):
+            raise TypeError('engine must be LivingDecoyNoise or None')
+        with self._lock:
+            if engine is not None and any(PID_BASE <= pid < PID_BASE + len(CATALOG)
+                                          for pid in self._processes):
+                raise ValueError('noise PID range overlaps virtual process registry')
+            if engine is not None and engine.reserved_rss_kib > self._memory_for(self._processes.values()).free_kib:
+                raise ValueError('insufficient virtual RAM for noise reservation')
+            self._noise_engine = engine
+
+    def _foreground_free_kib(self):
+        free = self._memory_for(self._processes.values()).free_kib
+        return free - (self._noise_engine.reserved_rss_kib if self._noise_engine is not None else 0)
 
     @classmethod
     def from_persona(cls, persona: Persona, *, wall_now: float | None = None,
@@ -250,7 +268,7 @@ class VirtualMachine:
             if metadata.keys() - allowed:
                 raise ValueError('unsupported process metadata')
             rss = integer(metadata.get('rss_kib', 0), 'rss_kib')
-            if rss > self._memory_for(self._processes.values()).free_kib:
+            if rss > self._foreground_free_kib():
                 raise ValueError('process RSS exceeds current free RAM')
             process = Process(pid, owner, name, self._now().timestamp(), **metadata)
             process = replace(process, mem_percent=100 * (rss / self._memory_base.total_kib))
@@ -295,7 +313,7 @@ class VirtualMachine:
                 tty_index(tty)
                 if tty in occupied:
                     raise ValueError('tty is already in use')
-            if sshd_rss_kib + shell_rss_kib > self._memory_for(self._processes.values()).free_kib:
+            if sshd_rss_kib + shell_rss_kib > self._foreground_free_kib():
                 raise ValueError('session RSS exceeds current free RAM')
             sshd_pid, shell_pid = self._highest_pid + 1, self._highest_pid + 2
             daemon_pid = min(self._sshd_daemon_pids, default=1)
@@ -356,6 +374,7 @@ class VirtualMachine:
                    for s in sessions):
                 raise ValueError('session timestamp outside machine lifetime')
             active_users = len(sessions) if self._sessions_used else self._active_users
-            return Snapshot(self.hostname, now, utc(self._boot_time), elapsed,
-                            processes, idle, self._cpu_cores, active_users, self._load_average,
-                            **self._identity, memory=self._memory_for(processes), sessions=sessions)
+            snapshot = Snapshot(self.hostname, now, utc(self._boot_time), elapsed,
+                                processes, idle, self._cpu_cores, active_users, self._load_average,
+                                **self._identity, memory=self._memory_for(processes), sessions=sessions)
+            return self._noise_engine.apply(snapshot) if self._noise_engine is not None else snapshot

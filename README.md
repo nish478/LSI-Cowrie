@@ -144,3 +144,10 @@ substitute faulty C implementations and zero budgets to verify negative findings
 
 The local Streamlit landing page is now **Decoy Observer**, with SIEM tools in
 sidebar navigation. See [M7.10 dashboard setup](docs/M7.10-UNIFIED-DASHBOARD.md).
+
+## Living Decoy Noise Engine prototype
+
+The opt-in [LDNE prototype](docs/M7.11-LIVING-DECOY-NOISE.md) adds bounded,
+deterministic virtual workloads to the shared snapshot and a separate
+synthetic Decoy Activity panel. It is off by default. Offline consistency
+checks do not establish improved deception effectiveness in a live SSH lab.

@@ -40,7 +40,7 @@ class UnsupportedCommand(ValueError):
     """The requested command/option combination is outside the adapter contract."""
 
 
-_NAMES = ('uptime', 'free', 'uname', 'date', 'ps', 'who', 'w', 'hostname')
+_NAMES = ('uptime', 'free', 'uname', 'date', 'ps', 'top', 'who', 'w', 'hostname')
 _ALIASES = {prefix + name: name for name in _NAMES for prefix in ('', '/bin/', '/usr/bin/')}
 _PROC = {'/proc/uptime': 'proc_uptime', '/proc/version': 'proc_version',
          '/proc/meminfo': 'proc_meminfo'}
@@ -60,6 +60,7 @@ def _select(command: str, args: list[str]):
         ('uname', ('-a',)): 'uname_a', ('uname', ('--all',)): 'uname_a',
         ('date', ('-u',)): 'date_u', ('date', ('--utc',)): 'date_u',
         ('ps', ('aux',)): 'ps_aux', ('ps', ('-ef',)): 'ps_ef',
+        ('top', ('-bn1',)): 'top_bn1',
     }
     renderer = modes.get((name, tuple(args)))
     if renderer is None:
@@ -156,26 +157,38 @@ class CowrieAdapter:
     The adapter lock orders activity/read/close operations. VM methods retain
     their own locks; every response is rendered from exactly one snapshot.
     """
-    def __init__(self, vm: VirtualMachine):
+    def __init__(self, vm: VirtualMachine, *, noise_report_path=None):
         if not isinstance(vm, VirtualMachine):
             raise TypeError('vm must be a VirtualMachine')
         self.vm = vm
         self._lock = RLock()
         self._bindings: dict[int, _Binding] = {}
+        self._noise_report_path = noise_report_path
+
+    def _snapshot(self):
+        snapshot = self.vm.snapshot()
+        if self._noise_report_path is not None and self.vm._noise_engine is not None:
+            from .decoy_noise import write_report
+            try:
+                write_report(self._noise_report_path, self.vm._noise_engine.report(snapshot))
+            except OSError:
+                # Optional monitoring must not prevent read-only SSH responses.
+                pass
+        return snapshot
 
     def dispatch(self, command: str, args: list[str], *, session_id: str | None = None) -> str:
         renderer = _select(command, args)
         with self._lock:
             if session_id is not None:
                 self.vm.touch_session(session_id, shlex.join([command, *args]))
-            return renderer(self.vm.snapshot())
+            return renderer(self._snapshot())
 
     def read_proc(self, path: str, *, session_id: str | None = None) -> str:
         path = _proc_path(path)
         with self._lock:
             if session_id is not None:
                 self.vm.touch_session(session_id, f'cat {path}')
-            return getattr(renderers, _PROC[path])(self.vm.snapshot())
+            return getattr(renderers, _PROC[path])(self._snapshot())
 
     def _command_class(self, base, name, session_id):
         adapter = self

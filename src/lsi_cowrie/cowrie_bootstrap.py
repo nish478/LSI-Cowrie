@@ -15,6 +15,7 @@ import os
 from .adapter import CowrieAdapter
 from .persona import load_persona
 from .state_engine import VirtualMachine
+from .decoy_noise import LivingDecoyNoise
 
 
 def install(*, persona_path: str | None = None):
@@ -33,7 +34,15 @@ def install(*, persona_path: str | None = None):
     path = Path(persona_path or os.environ.get('LSI_PERSONA_PATH',
         Path(__file__).resolve().parents[2] / 'config' / 'persona.json'))
     vm = VirtualMachine.from_persona(load_persona(path))
-    adapter = CowrieAdapter(vm)
+    mode = os.environ.get('LSI_NOISE_MODE', 'off')
+    if mode != 'off':
+        vm.set_noise_engine(LivingDecoyNoise(mode, seed=int(os.environ.get('LSI_NOISE_SEED', '0'))))
+    report_path = os.environ.get('LSI_NOISE_REPORT_PATH') if mode != 'off' else None
+    if report_path:
+        runtime_root = Path(os.environ.get('LSI_NOISE_RUNTIME_DIR', '/home/cowrie/demo/var')).resolve()
+        if not Path(report_path).is_absolute() or not Path(report_path).resolve().is_relative_to(runtime_root):
+            raise ValueError('LSI_NOISE_REPORT_PATH must be within the private noise runtime directory')
+    adapter = CowrieAdapter(vm, noise_report_path=report_path)
     original = base.connectionMade
 
     @wraps(original)

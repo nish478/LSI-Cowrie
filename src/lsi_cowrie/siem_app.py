@@ -8,6 +8,7 @@ from pathlib import Path
 from lsi_cowrie.siem.storage import SIEMStore
 from lsi_cowrie.siem.dashboard import (overview_view, timeline_view, threat_view,
                                        session_view, research_view, decoy_observer_view)
+from lsi_cowrie.siem.dashboard import noise_dashboard_view
 
 
 def main():
@@ -64,6 +65,21 @@ def main():
         st.dataframe(view['sessions'], use_container_width=True, hide_index=True)
         st.subheader('Probe findings · intent unknown')
         st.dataframe(view['findings'], use_container_width=True, hide_index=True)
+        activity = noise_dashboard_view(os.environ.get('LSI_NOISE_REPORT_PATH'))
+        st.subheader('Decoy Activity · synthetic virtual workload')
+        st.caption('Separate from observed SSH events and SIEM threat alerts')
+        st.write('Engine mode:', activity['mode'], '· Telemetry health:', activity['health'])
+        if activity['health'] == 'unavailable':
+            st.info('No LDNE telemetry report configured or available. Noise is off by default.')
+        else:
+            if activity['health'] == 'stale':
+                st.warning('LDNE telemetry is stale; showing its last recorded virtual snapshot.')
+            st.write('Last virtual snapshot:', activity['virtual_timestamp'] or 'Unavailable')
+            st.write('Last report export:', activity['last_export_timestamp'] or 'Unavailable')
+            st.write('Modeled synthetic CPU:', activity['synthetic_cpu_percent'],
+                     '% · Synthetic RSS:', activity['synthetic_rss_kib'], 'KiB')
+            st.dataframe(activity['active_workloads'], use_container_width=True, hide_index=True)
+            st.dataframe(activity['timeline'], use_container_width=True, hide_index=True)
 
     @st.fragment(run_every=5)
     def overview():

@@ -67,6 +67,24 @@ def ps_ef(s: Snapshot) -> str:
     return '\n'.join(rows) + '\n'
 
 
+def top_bn1(s: Snapshot) -> str:
+    """Single virtual snapshot; CPU is a modeled lifetime estimate, not host telemetry."""
+    total_cpu = max(1.0, s.uptime_seconds * s.cpu_cores)
+    idle_percent = min(100.0, max(0.0, 100 * s.idle_seconds / total_cpu))
+    running = sum('R' in process.stat for process in s.processes)
+    header = [uptime(s).rstrip('\n'),
+              f'Tasks: {len(s.processes)} total, {running} running, {len(s.processes)-running} sleeping',
+              f'%Cpu(s): {100-idle_percent:.1f} us, 0.0 sy, {idle_percent:.1f} id',
+              f'KiB Mem : {s.memory.total_kib} total, {s.memory.free_kib} free, '
+              f'{s.memory.used_kib} used, {s.memory.buff_cache_kib} buff/cache',
+              '  PID USER      %CPU %MEM    VSZ    RES S COMMAND']
+    for process in s.processes:
+        header.append(f'{process.pid:5d} {process.user:<8} {process.cpu_percent:4.1f} '
+                      f'{100*process.rss_kib/s.memory.total_kib:4.1f} {process.vsz_kib:6d} '
+                      f'{process.rss_kib:6d} {process.stat:<2} {process.command}')
+    return '\n'.join(header) + '\n'
+
+
 def who(s: Snapshot) -> str:
     return ''.join(f'{session.user:<8} {session.tty:<8} '
                    f'{utc(session.login_time):%Y-%m-%d %H:%M} ({session.remote_host})\n'
