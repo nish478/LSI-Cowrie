@@ -263,6 +263,9 @@ class SIEMStore:
             storage_bytes = sum(path.stat().st_size for path in (self.path, Path(str(self.path) + '-wal'),
                                                                  Path(str(self.path) + '-shm')) if path.exists())
             return {'total_events': one('SELECT COUNT(*) FROM events'),
+                    'total_sessions': one('SELECT COUNT(*) FROM sessions'),
+                    'commands_recorded': one("SELECT COUNT(*) FROM events WHERE category='command'"),
+                    'probe_findings': one("SELECT COUNT(*) FROM alerts WHERE category='inspection_pattern'"),
                     'active_sessions': one('SELECT COUNT(*) FROM sessions WHERE opened_at IS NOT NULL AND closed_at IS NULL'),
                     'completed_sessions': one('SELECT COUNT(*) FROM sessions WHERE closed_at IS NOT NULL'),
                     'authentication_failures': one("SELECT COUNT(*) FROM events WHERE event_type='cowrie.login.failed'"),

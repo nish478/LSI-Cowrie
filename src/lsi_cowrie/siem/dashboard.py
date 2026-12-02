@@ -21,6 +21,24 @@ def overview_view(store, source_path=None, *, now=None):
     return view
 
 
+def decoy_observer_view(store, source_path=None, *, now=None):
+    """One bounded presentation snapshot from the existing sanitized SIEM store."""
+    summary = overview_view(store, source_path, now=now)
+    if summary['synthetic_events']:
+        status = 'DEMO'
+    elif summary['collector_health'] == 'healthy':
+        status = 'OBSERVED'
+    elif summary['collector_health'] == 'stale':
+        status = 'STALE'
+    else:
+        status = 'DISCONNECTED'
+    return {'summary': summary, 'status': status,
+            'sessions': store.sessions(limit=40),
+            'timeline': timeline_view(store, limit=40),
+            'commands': timeline_view(store, category='command', limit=40),
+            'findings': threat_view(store, category='inspection_pattern')[:40]}
+
+
 def timeline_view(store, *, search='', session=None, category=None, since=None, until=None, limit=200):
     return store.query_events(search=search, session=session, category=category,
                               since=since, until=until, limit=limit)

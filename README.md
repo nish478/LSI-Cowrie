@@ -140,3 +140,7 @@ non-PASS C contract is recorded as a regression; a non-PASS memory replay is als
 recorded. The hypothesis is supported only if C has fewer FAIL contracts than B
 and no regressions. Missing evidence stays INCONCLUSIVE. The tests deliberately
 substitute faulty C implementations and zero budgets to verify negative findings.
+# Unified Decoy Observer dashboard
+
+The local Streamlit landing page is now **Decoy Observer**, with SIEM tools in
+sidebar navigation. See [M7.10 dashboard setup](docs/M7.10-UNIFIED-DASHBOARD.md).

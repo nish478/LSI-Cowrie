@@ -6,13 +6,14 @@ import os
 from pathlib import Path
 
 from lsi_cowrie.siem.storage import SIEMStore
-from lsi_cowrie.siem.dashboard import overview_view, timeline_view, threat_view, session_view, research_view
+from lsi_cowrie.siem.dashboard import (overview_view, timeline_view, threat_view,
+                                       session_view, research_view, decoy_observer_view)
 
 
 def main():
     import streamlit as st
 
-    st.set_page_config(page_title='LSI-SIEM | Deception Intelligence Center',
+    st.set_page_config(page_title='LSI-Cowrie | Decoy Observer',
                        page_icon='🛡️', layout='wide', initial_sidebar_state='expanded')
     st.markdown('''<style>
       .stApp {background:#080d17;color:#e8eef9}
@@ -20,12 +21,49 @@ def main():
       [data-testid="stMetric"] {background:#111e2d;border:1px solid #2b4154;
         border-radius:12px;padding:16px}
       h1,h2,h3 {color:#d9f4ee} a {color:#68d9c8}
+      .stApp {background:radial-gradient(circle at 75% -20%,#18345a 0,transparent 37%),#080d17}
+      [data-testid="stSidebar"] {border-right:1px solid #26364b}
+      [data-testid="stMetric"] label {color:#94a9c4}
       </style>''', unsafe_allow_html=True)
     path = os.environ.get('LSI_SIEM_DB')
     source = os.environ.get('LSI_SIEM_SOURCE')
     store = SIEMStore(path)
+    st.sidebar.markdown('**NULL-FORGERS**  \nLSI-COWRIE / BLUE TEAM')
     st.sidebar.caption('LOCAL / READ ONLY SENSOR DATA')
     st.sidebar.write('Database:', str(store.path))
+
+    @st.fragment(run_every=5)
+    def decoy_observer():
+        view = decoy_observer_view(store, source)
+        summary = view['summary']
+        st.caption('LIVE SENSOR OVERVIEW  ·  ' + summary['dataset_label'])
+        st.title('Decoy Observer')
+        st.write('Observed SSH activity from the LSI-Cowrie sensor. Every displayed record comes from the sanitized SIEM database.')
+        st.subheader('Sensor status: ' + view['status'])
+        if view['status'] == 'DISCONNECTED':
+            st.info('Disconnected / Waiting for data. Start the SIEM collector with a configured sanitized source.')
+        elif summary['total_events'] == 0:
+            st.info('Collector is scanning; waiting for the first observed event.')
+        elif view['status'] == 'STALE':
+            st.warning('Collector scan is stale. Historical records remain available below.')
+        elif view['status'] == 'DEMO':
+            st.warning('Demo or mixed synthetic data. Counts include labeled fixture records.')
+        columns = st.columns(5)
+        for col, label, value in zip(columns,
+            ('Active SSH sessions', 'Total observed sessions', 'Commands recorded',
+             'Probe-pattern findings', 'Completed sessions'),
+            (summary['active_sessions'], summary['total_sessions'], summary['commands_recorded'],
+             summary['probe_findings'], summary['completed_sessions'])):
+            col.metric(label, value)
+        st.caption('Last received event: ' + (summary['last_event_timestamp'] or 'Waiting for data'))
+        st.subheader('Live session timeline')
+        st.dataframe(view['timeline'], use_container_width=True, hide_index=True)
+        st.subheader('Sanitized command activity')
+        st.dataframe(view['commands'], use_container_width=True, hide_index=True)
+        st.subheader('Sessions and inspection')
+        st.dataframe(view['sessions'], use_container_width=True, hide_index=True)
+        st.subheader('Probe findings · intent unknown')
+        st.dataframe(view['findings'], use_container_width=True, hide_index=True)
 
     @st.fragment(run_every=5)
     def overview():
@@ -56,6 +94,26 @@ def main():
         st.dataframe(timeline_view(store, search=search, session=None if session == 'All' else session,
                                    category=None if category == 'All' else category,
                                    since=since or None, until=until or None),
+                     use_container_width=True, hide_index=True)
+
+    @st.fragment(run_every=5)
+    def live_sessions():
+        st.caption(overview_view(store, source)['dataset_label'])
+        rows = store.sessions(limit=100)
+        st.dataframe(rows, use_container_width=True, hide_index=True)
+        if not rows:
+            st.info('No observed sessions')
+
+    @st.fragment(run_every=5)
+    def command_activity():
+        st.caption(overview_view(store, source)['dataset_label'])
+        st.dataframe(timeline_view(store, category='command', limit=100),
+                     use_container_width=True, hide_index=True)
+
+    @st.fragment(run_every=5)
+    def probe_intelligence():
+        st.caption('Deterministic inspection patterns; intent is unknown')
+        st.dataframe(threat_view(store, category='inspection_pattern'),
                      use_container_width=True, hide_index=True)
 
     @st.fragment(run_every=5)
@@ -142,14 +200,31 @@ def main():
         st.write('Last collector scan:', view['last_successful_scan'] or 'Never')
         st.write('SQLite schema:', 3)
 
-    st.title('LSI-SIEM | Deception Intelligence Center')
-    pages = [st.Page(overview, title='Overview', default=True),
-             st.Page(monitor, title='Live Event Monitor'),
-             st.Page(threats, title='Threat Detection'),
-             st.Page(sessions, title='Session Investigation'),
-             st.Page(research, title='Research Analytics'),
-             st.Page(health, title='System Health')]
-    st.navigation(pages).run()
+    research_pages = [st.Page(research, title='C1–C6 Research Analytics')]
+    benchmark_path = os.environ.get('LSI_SIEM_BENCHMARK')
+    if benchmark_path:
+        try:
+            benchmark_data = json.loads(Path(benchmark_path).read_text(encoding='utf-8'))
+            if benchmark_data.get('synthetic') is True and isinstance(benchmark_data.get('results'), list):
+                @st.fragment(run_every=10)
+                def benchmarks():
+                    st.caption('OFFLINE SYNTHETIC MEASUREMENT · not live sensor performance')
+                    st.dataframe(benchmark_data['results'], use_container_width=True, hide_index=True)
+                research_pages.append(st.Page(benchmarks, title='Parallel Analysis Benchmarks'))
+        except (OSError, ValueError, AttributeError):
+            pass
+    research_pages.append(st.Page(health, title='System Health'))
+    st.navigation({
+        'PRIMARY': [st.Page(decoy_observer, title='Decoy Observer', default=True),
+                    st.Page(live_sessions, title='Live Sessions'),
+                    st.Page(command_activity, title='Command Activity'),
+                    st.Page(probe_intelligence, title='Probe Intelligence')],
+        'SECURITY OPERATIONS': [st.Page(overview, title='SIEM Overview'),
+                                st.Page(threats, title='Threat Detection'),
+                                st.Page(monitor, title='Event Explorer'),
+                                st.Page(sessions, title='Session Investigation')],
+        'RESEARCH AND OPERATIONS': research_pages
+    }).run()
 
 
 if __name__ == '__main__':

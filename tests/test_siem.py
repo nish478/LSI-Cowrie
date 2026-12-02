@@ -160,7 +160,7 @@ class TestSIEM(unittest.TestCase):
         self.assertEqual(len(output.read_text(encoding='utf-8').splitlines()), 20)
         app_source = (Path(__file__).resolve().parents[1] / 'src' / 'lsi_cowrie' / 'siem_app.py').read_text(encoding='utf-8')
         ast.parse(app_source)
-        for title in ('Overview', 'Live Event Monitor', 'Threat Detection',
+        for title in ('Decoy Observer', 'SIEM Overview', 'Event Explorer', 'Threat Detection',
                       'Session Investigation', 'Research Analytics', 'System Health'):
             self.assertIn(title, app_source)
 
