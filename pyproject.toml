@@ -11,6 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 siem = ["streamlit>=1.50,<2"]
+audit = ["paramiko>=3.4,<6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -24,6 +24,8 @@ The [M7.9 Vercel preparation guide](deployment/m79/README.md) describes a protec
 
 The separate [M7.9 LSI-SIEM guide](docs/M7.9-LSI-SIEM.md) covers a local SQLite collector and optional Streamlit dashboard. It consumes the existing sanitized Windows export, stores source/session aliases and approved command metadata, and reuses the probe and authentication rules. It is a research-oriented lightweight SIEM, not a replacement for an enterprise SIEM. The two M7.9 guides describe separate workstreams; neither changes the Cowrie container or the C1–C6 engine.
 
+The [M7.5 independent SSH audit guide](docs/M7.5-INDEPENDENT-AUDITOR.md) describes an authorized loopback runner for the existing black-box C1–C6 auditor. It can compare actual stock and LSI endpoints using identical criteria, export command fingerprints without raw SSH output, and add target-labeled verdict history to the SIEM. Offline tests do not establish live stock-versus-LSI results.
+
 ## Historical milestone notes
 
 The sections below document implementation choices and earlier offline milestones. Their historical status statements do not supersede the current overview above.

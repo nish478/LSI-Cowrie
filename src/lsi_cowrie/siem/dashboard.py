@@ -35,6 +35,17 @@ def session_view(store, session_id):
 
 
 def research_view(store, benchmark=None):
-    return {'audits': store.audits(),
+    audits = store.audits(limit=100)
+    comparisons = {}
+    for audit in audits:
+        group = audit.get('comparison_id')
+        if not group:
+            continue
+        key = (group, audit.get('trial'))
+        row = comparisons.setdefault(key, {'comparison_id': group, 'trial': audit.get('trial')})
+        row[audit['target_category'] + '_overall'] = audit['overall']
+        row[audit['target_category'] + '_status'] = audit['measurement_status']
+        row[audit['target_category'] + '_version'] = audit['software_version']
+    return {'audits': audits, 'comparisons': list(comparisons.values()),
             'probes': store.query_alerts(category='inspection_pattern'),
             'benchmark': benchmark if isinstance(benchmark, dict) and benchmark.get('synthetic') is True else None}

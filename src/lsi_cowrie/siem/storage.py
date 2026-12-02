@@ -44,7 +44,7 @@ class SIEMStore:
         with self.connect() as conn:
             conn.execute('PRAGMA journal_mode=WAL')
             version = conn.execute('PRAGMA user_version').fetchone()[0]
-            if version > 2:
+            if version > 3:
                 raise RuntimeError('database schema is newer than this application')
             if version < 1:
                 with conn:
@@ -87,6 +87,22 @@ class SIEMStore:
                     CREATE INDEX IF NOT EXISTS idx_sessions_last ON sessions(last_event_at DESC);
                     PRAGMA user_version=2;
                     ''')
+            if version < 3:
+                with conn:
+                    existing = {row['name'] for row in conn.execute('PRAGMA table_info(audit_results)')}
+                    columns = {'target_category': "TEXT NOT NULL DEFAULT 'unspecified'",
+                               'audited_at': "TEXT NOT NULL DEFAULT ''",
+                               'software_version': "TEXT NOT NULL DEFAULT 'unverified'",
+                               'evidence_json': "TEXT NOT NULL DEFAULT '{}'",
+                               'configuration_json': "TEXT NOT NULL DEFAULT '{}'",
+                               'measurement_status': "TEXT NOT NULL DEFAULT 'imported'",
+                               'comparison_id': 'TEXT', 'trial': 'INTEGER'}
+                    for name, declaration in columns.items():
+                        if name not in existing:
+                            conn.execute(f'ALTER TABLE audit_results ADD COLUMN {name} {declaration}')
+                    conn.execute('CREATE INDEX IF NOT EXISTS idx_audit_category_time ON audit_results(target_category,audited_at DESC)')
+                    conn.execute('CREATE INDEX IF NOT EXISTS idx_audit_comparison ON audit_results(comparison_id,trial,target_category)')
+                    conn.execute('PRAGMA user_version=3')
 
     def checkpoint(self, source_path):
         with self.connect() as conn:
@@ -143,11 +159,23 @@ class SIEMStore:
             conn.execute('''INSERT INTO ingestion_checkpoints(source_path,error_count) VALUES (?,1)
                 ON CONFLICT(source_path) DO UPDATE SET error_count=error_count+1''', (str(source_path),))
 
-    def add_audit(self, summary, audit_id, *, synthetic=False):
+    def add_audit(self, summary, audit_id, *, synthetic=False, target_category='unspecified',
+                  audited_at=None, software_version='unverified', evidence=None,
+                  configuration=None, measurement_status='imported', comparison_id=None, trial=None):
+        if target_category not in ('unspecified', 'stock', 'lsi'):
+            raise ValueError('invalid audit target category')
+        if measurement_status not in ('imported', 'observed', 'connection_failed', 'injected_test'):
+            raise ValueError('invalid audit measurement status')
+        audited_at = audited_at or _utc_now()
         with self.connect() as conn, conn:
             result = conn.execute('''INSERT OR IGNORE INTO audit_results
-                (audit_id,ingested_at,overall,contracts_json,synthetic) VALUES (?,?,?,?,?)''',
-                (audit_id, _utc_now(), summary['overall'], json.dumps(summary['contracts'], sort_keys=True), int(synthetic)))
+                (audit_id,ingested_at,overall,contracts_json,synthetic,target_category,audited_at,
+                 software_version,evidence_json,configuration_json,measurement_status,comparison_id,trial)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                (audit_id, _utc_now(), summary['overall'], json.dumps(summary['contracts'], sort_keys=True),
+                 int(synthetic), target_category, audited_at, software_version,
+                 json.dumps(evidence or {}, sort_keys=True), json.dumps(configuration or {}, sort_keys=True),
+                 measurement_status, comparison_id, trial))
             if result.rowcount:
                 for contract, verdict in summary['contracts'].items():
                     if verdict == 'FAIL':
@@ -156,7 +184,7 @@ class SIEMStore:
                              source_id,evidence_json,status,source_subsystem,synthetic)
                             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
                             (audit_id + ':' + contract, 'LSI-SIEM-005', 'honeypot_quality', 'review',
-                             contract + ' consistency contract failed; honeypot quality finding', _utc_now(),
+                             contract + ' consistency contract failed; honeypot quality finding', audited_at,
                              None, None, json.dumps({'audit_id': audit_id, 'contract': contract}),
                              'open', 'independent_auditor', int(synthetic)))
             return bool(result.rowcount)
@@ -221,8 +249,11 @@ class SIEMStore:
 
     def audits(self, limit=20):
         with self.connect() as conn:
-            rows = conn.execute('SELECT * FROM audit_results ORDER BY ingested_at DESC LIMIT ?', (min(max(limit, 1), 100),))
-            return [dict(row) | {'contracts': json.loads(row['contracts_json'])} for row in rows]
+            rows = conn.execute('SELECT * FROM audit_results ORDER BY audited_at DESC,ingested_at DESC LIMIT ?',
+                                (min(max(limit, 1), 100),))
+            return [dict(row) | {'contracts': json.loads(row['contracts_json']),
+                                 'evidence': json.loads(row['evidence_json']),
+                                 'configuration': json.loads(row['configuration_json'])} for row in rows]
 
     def overview(self, source_path=None):
         with self.connect() as conn:

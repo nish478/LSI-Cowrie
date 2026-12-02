@@ -69,7 +69,8 @@ class ParamikoTransport:
                 client.load_host_keys(self.known_hosts)
             client.set_missing_host_key_policy(paramiko.RejectPolicy())
             client.connect(**self.connection, timeout=timeout, banner_timeout=timeout,
-                           auth_timeout=timeout, channel_timeout=timeout)
+                           auth_timeout=timeout, channel_timeout=timeout,
+                           allow_agent=False, look_for_keys=False)
         except Exception:
             client.close()
             raise

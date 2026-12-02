@@ -104,7 +104,23 @@ def main():
                 pass
         view = research_view(store, benchmark)
         st.subheader('Independent C1–C6 auditor')
-        st.dataframe(view['audits'], use_container_width=True, hide_index=True)
+        summaries = [{key: audit[key] for key in ('audited_at', 'target_category', 'software_version',
+                      'overall', 'measurement_status', 'comparison_id', 'trial')}
+                     for audit in view['audits']]
+        st.dataframe(summaries, use_container_width=True, hide_index=True)
+        if view['audits']:
+            selected = st.selectbox('Audit record', [item['audit_id'] for item in view['audits']])
+            audit = next(item for item in view['audits'] if item['audit_id'] == selected)
+            st.caption('Command output is not stored. Digests identify the observed responses.')
+            st.dataframe([{'contract': code, 'verdict': verdict,
+                           'reasons': '; '.join(check['reason'] for check in audit['evidence'].get(code, [])),
+                           'commands': ', '.join(sorted({command for check in audit['evidence'].get(code, [])
+                                                         for command in check['observed_commands']}))}
+                          for code, verdict in audit['contracts'].items()],
+                         use_container_width=True, hide_index=True)
+            st.write('Sanitized evidence:', audit['evidence'])
+        st.subheader('Stock versus LSI comparison')
+        st.dataframe(view['comparisons'], use_container_width=True, hide_index=True)
         st.subheader('Rule-based probe findings')
         st.dataframe(view['probes'], use_container_width=True, hide_index=True)
         st.subheader('Sequential vs parallel benchmark')
@@ -124,7 +140,7 @@ def main():
         st.metric('Processing errors', view['processing_errors'])
         st.write('Last successful ingestion:', view['last_successful_ingestion'] or 'Never')
         st.write('Last collector scan:', view['last_successful_scan'] or 'Never')
-        st.write('SQLite schema:', 2)
+        st.write('SQLite schema:', 3)
 
     st.title('LSI-SIEM | Deception Intelligence Center')
     pages = [st.Page(overview, title='Overview', default=True),

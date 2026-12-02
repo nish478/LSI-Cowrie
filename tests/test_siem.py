@@ -123,12 +123,12 @@ class TestSIEM(unittest.TestCase):
 
     def test_migration_retention_and_investigation(self):
         with closing(sqlite3.connect(self.db)) as conn, conn:
-            self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 2)
+            self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 3)
             conn.execute('PRAGMA user_version=1')
             conn.execute('DROP INDEX idx_alerts_category')
         SIEMStore(self.db)
         with closing(sqlite3.connect(self.db)) as conn, conn:
-            self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 2)
+            self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 3)
             self.assertIsNotNone(conn.execute("SELECT name FROM sqlite_master WHERE name='idx_alerts_category'").fetchone())
         self.write(self.fixture)
         self.collector.collect_once()
