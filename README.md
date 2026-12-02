@@ -20,6 +20,8 @@ python -B -m lsi_cowrie.demo
 
 The code and offline tests are implemented. Earlier lab reports described local and two-laptop SSH demonstrations, but this repository does not contain their raw evidence. The current Kali-to-Windows SOC transfer and browser feed still require live verification in that lab. The dashboard must not be called live-verified until observed Red Team commands appear automatically in the browser. Use this project only for authorized defensive research on the private lab network. Do not commit or publish credentials, raw honeypot logs, SSH recordings, or identifiable visitor data.
 
+The [M7.9 Vercel preparation guide](deployment/m79/README.md) describes a protected cloud dashboard and an optional outbound-only, aliased event feed. Cloud live ingestion is disabled by default. Local tests do not establish a hosted deployment or a verified Kali-to-Vercel feed.
+
 ## Historical milestone notes
 
 The sections below document implementation choices and earlier offline milestones. Their historical status statements do not supersede the current overview above.
