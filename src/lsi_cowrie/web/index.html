@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a101c">
+  <title>LSI-Cowrie · Blue Team SOC</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="mark">N<span>F</span></span><div><strong>NULL-FORGERS</strong><small>LSI-COWRIE / BLUE TEAM</small></div></div>
+      <div class="top-actions"><span id="source-label" class="source">SOURCE · WAITING</span><span id="connection" class="pill waiting">Waiting for data</span></div>
+    </header>
+    <main>
+      <section class="hero">
+        <div><p class="eyebrow">LIVE SENSOR OVERVIEW</p><h1>Security operations <em>at a glance.</em></h1><p class="lede">Observed SSH activity from the LSI-Cowrie development sensor. Every event traces back to the local log stream.</p></div>
+        <div class="hero-meta"><span>MONITOR MODE</span><strong>LOCAL / READ-ONLY</strong><span>LAST UPDATE</span><strong id="updated">Waiting for data</strong></div>
+      </section>
+      <section class="metrics" aria-label="Live counters">
+        <article class="metric"><span>ACTIVE SESSIONS</span><strong id="active-count">—</strong><small>Currently connected</small></article>
+        <article class="metric"><span>COMPLETED SESSIONS</span><strong id="completed-count">—</strong><small>Observed disconnects</small></article>
+        <article class="metric"><span>COMMANDS OBSERVED</span><strong id="command-count">—</strong><small>From Cowrie JSON events</small></article>
+        <article class="metric alert-metric"><span>PROBE FINDINGS</span><strong id="alert-count">—</strong><small>Pattern matches, intent unknown</small></article>
+      </section>
+      <div id="empty-state" class="empty-banner" role="status">Disconnected / Waiting for data. Start the Kali log exporter to display observed activity.</div>
+      <div class="grid">
+        <section class="panel timeline"><div class="panel-head"><div><p class="eyebrow">EVENT STREAM</p><h2>Live timeline</h2></div><span class="section-tag">MOST RECENT 40</span></div><div id="timeline" class="list"></div></section>
+        <div class="stack">
+          <section class="panel"><div class="panel-head"><div><p class="eyebrow">CORRELATED ACTIVITY</p><h2>Probe findings</h2></div></div><div id="alerts" class="list"></div></section>
+          <section class="panel"><div class="panel-head"><div><p class="eyebrow">SSH ACTIVITY</p><h2>Sessions</h2></div></div><div id="sessions" class="list"></div></section>
+          <section class="panel"><div class="panel-head"><div><p class="eyebrow">INDEPENDENT CHECK</p><h2>Auditor</h2></div></div><div id="auditor" class="list"></div></section>
+        </div>
+      </div>
+    </main>
+    <footer>LSI-COWRIE / OBSERVED DATA ONLY <span>LOCAL BLUE TEAM DASHBOARD</span></footer>
+  </div>
+</body>
+</html>

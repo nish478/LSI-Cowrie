@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lsi-cowrie-starter"
+version = "0.1.0"
+description = "Standalone coherent virtual clock and process-state prototype for LSI-Cowrie"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+lsi_cowrie = ["web/*.html", "web/*.css", "web/*.js"]

@@ -1,0 +1,10 @@
+services:
+  lsi-cowrie-demo:
+    build:
+      context: ../..
+      dockerfile: deployment/m71/Dockerfile
+    image: lsi-cowrie-demo:3.1.8-local
+    container_name: lsi-cowrie-demo
+    ports:
+      - "10.0.2.15:2224:2222"
+    restart: "no"

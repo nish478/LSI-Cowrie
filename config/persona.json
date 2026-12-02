@@ -1,0 +1,29 @@
+﻿{
+  "persona_id": "svr04-debian-m1",
+  "hostname": "svr04",
+  "distribution": "Debian GNU/Linux",
+  "distro": "Debian GNU/Linux",
+  "kernel_release": "6.1.0-21-amd64",
+  "kernel_version": "#1 SMP PREEMPT_DYNAMIC Debian 6.1.90-1",
+  "architecture": "x86_64",
+  "cpu_cores": 2,
+  "memory_total_kib": 4054016,
+  "ram_total_kib": 4054016,
+  "ram_base_used_kib": 743736,
+  "ram_buffers_kib": 65536,
+  "ram_cached_kib": 2097152,
+  "ram_shared_kib": 16384,
+  "ram_sreclaimable_kib": 123904,
+  "swap_total_kib": 1048576,
+  "swap_used_kib": 0,
+  "initial_uptime_seconds": 6300000,
+  "idle_ratio": 0.94,
+  "load_average": [0.03, 0.02, 0.01],
+  "baseline_processes": [
+    {"pid": 1, "ppid": 0, "user": "root", "command": "/sbin/init", "start_offset_seconds": 0, "cpu_percent": 0.0, "mem_percent": 0.3, "vsz_kib": 167800, "rss_kib": 12160, "tty": "?", "stat": "Ss", "cpu_time_seconds": 125},
+    {"pid": 2, "ppid": 0, "user": "root", "command": "[kthreadd]", "start_offset_seconds": 0.1, "cpu_percent": 0.0, "mem_percent": 0.0, "vsz_kib": 0, "rss_kib": 0, "tty": "?", "stat": "S", "cpu_time_seconds": 0},
+    {"pid": 180, "ppid": 1, "user": "root", "command": "/lib/systemd/systemd-journald", "start_offset_seconds": 2, "cpu_percent": 0.0, "mem_percent": 0.2, "vsz_kib": 48300, "rss_kib": 8100, "tty": "?", "stat": "Ss", "cpu_time_seconds": 62},
+    {"pid": 550, "ppid": 1, "user": "root", "command": "/usr/sbin/sshd -D", "start_offset_seconds": 8, "cpu_percent": 0.0, "mem_percent": 0.1, "vsz_kib": 15420, "rss_kib": 4052, "tty": "?", "stat": "Ss", "cpu_time_seconds": 9},
+    {"pid": 600, "ppid": 1, "user": "root", "command": "/usr/sbin/cron -f", "start_offset_seconds": 9, "cpu_percent": 0.0, "mem_percent": 0.0, "vsz_kib": 6800, "rss_kib": 2000, "tty": "?", "stat": "Ss", "cpu_time_seconds": 18}
+  ]
+}

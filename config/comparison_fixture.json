@@ -1,0 +1,14 @@
+{
+  "hostname": "svr04\n",
+  "date -u": "Sat Nov 28 14:22:00 UTC 2026\n",
+  "uptime": "14:22:00 up 72 days, 22:00, 1 user, load average: 0.03, 0.02, 0.01\n",
+  "cat /proc/uptime": "6300000.00 11844000.00\n",
+  "uname -a": "Linux svr04 6.1.0-21-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.90-1 x86_64 GNU/Linux\n",
+  "cat /proc/version": "Linux version 6.1.0-21-amd64 (build@svr04) (gcc (Debian GNU/Linux) 12.2.0, GNU ld (GNU Binutils) 2.40) #1 SMP PREEMPT_DYNAMIC Debian 6.1.90-1\n",
+  "free -m": "             total       used       free     shared buff/cache  available\nMem:          3959        761        965         16       2233       3182\nSwap:         1024          0       1024\n",
+  "cat /proc/meminfo": "MemTotal:        4054016 kB\nMemFree:          988160 kB\nMemAvailable:    3258368 kB\nBuffers:           65536 kB\nCached:          2097152 kB\nSwapCached:            0 kB\nActive:          1092296 kB\nInactive:        1105920 kB\nSwapTotal:       1048576 kB\nSwapFree:        1048576 kB\nDirty:                 0 kB\nWriteback:             0 kB\nAnonPages:         35528 kB\nMapped:                0 kB\nShmem:             16384 kB\nKReclaimable:     123904 kB\nSlab:             216871 kB\nSReclaimable:     123904 kB\nSUnreclaim:        92967 kB\n",
+  "ps aux": "USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot         1  0.0  0.3 167800 12160 ?        Ss   Sep16   2:05 /sbin/init\nroot         2  0.0  0.0      0     0 ?        S    Sep16   0:00 [kthreadd]\nroot       180  0.0  0.2  48300  8100 ?        Ss   Sep16   1:02 /lib/systemd/systemd-journald\nroot       550  0.0  0.1  15420  4052 ?        Ss   Sep16   0:09 /usr/sbin/sshd -D\nroot       600  0.0  0.0   6800  2000 ?        Ss   Sep16   0:18 /usr/sbin/cron -f\nroot       601  0.0  0.1   5120  5120 ?        Ss   14:22   0:00 sshd: root@pts/0\nroot       602  0.0  0.1   4096  4096 pts/0    Ss   14:22   0:00 -bash\n",
+  "ps -ef": "UID        PID  PPID  C STIME TTY          TIME CMD\nroot         1     0  0 Sep16 ?        00:02:05 /sbin/init\nroot         2     0  0 Sep16 ?        00:00:00 [kthreadd]\nroot       180     1  0 Sep16 ?        00:01:02 /lib/systemd/systemd-journald\nroot       550     1  0 Sep16 ?        00:00:09 /usr/sbin/sshd -D\nroot       600     1  0 Sep16 ?        00:00:18 /usr/sbin/cron -f\nroot       601   550  0 14:22 ?        00:00:00 sshd: root@pts/0\nroot       602   601  0 14:22 pts/0    00:00:00 -bash\n",
+  "who": "root     pts/0    2026-11-28 14:22 (192.168.56.101)\n",
+  "w": "14:22:00 up 72 days, 22:00, 1 user, load average: 0.03, 0.02, 0.01\nUSER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT\nroot     pts/0    192.168.56.101    14:22  0.00s  0.00s  0.00s w\n"
+}
