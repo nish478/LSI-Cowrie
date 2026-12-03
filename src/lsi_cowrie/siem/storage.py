@@ -238,6 +238,12 @@ class SIEMStore:
             return [dict(row) for row in conn.execute('SELECT * FROM sessions ORDER BY last_event_at DESC LIMIT ?',
                                                       (min(max(int(limit), 1), 500),))]
 
+    def recent_open_sessions(self, since, until):
+        """Count recently observed open sessions without truncating to UI rows."""
+        with self.connect() as conn:
+            return conn.execute('''SELECT COUNT(*) FROM sessions WHERE opened_at IS NOT NULL
+                AND closed_at IS NULL AND last_event_at BETWEEN ? AND ?''', (since, until)).fetchone()[0]
+
     def session_detail(self, session_id):
         with self.connect() as conn:
             row = conn.execute('SELECT * FROM sessions WHERE session_id=?', (session_id,)).fetchone()

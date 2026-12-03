@@ -151,3 +151,10 @@ The opt-in [LDNE prototype](docs/M7.11-LIVING-DECOY-NOISE.md) adds bounded,
 deterministic virtual workloads to the shared snapshot and a separate
 synthetic Decoy Activity panel. It is off by default. Offline consistency
 checks do not establish improved deception effectiveness in a live SSH lab.
+
+## Windows live-event sync
+
+The [M7.12 sync guide](docs/M7.12-LIVE-EVENT-SYNC.md) documents the timed,
+validated VirtualBox guestcontrol pull and how Decoy Observer marks stale
+open-session observations as unconfirmed. Real Kali-to-Windows verification
+remains an operator task.

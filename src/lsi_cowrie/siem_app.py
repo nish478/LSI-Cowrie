@@ -28,6 +28,11 @@ def main():
       </style>''', unsafe_allow_html=True)
     path = os.environ.get('LSI_SIEM_DB')
     source = os.environ.get('LSI_SIEM_SOURCE')
+    transfer_status = os.environ.get('LSI_SIEM_TRANSFER_STATUS')
+    if transfer_status is None and os.name == 'nt' and source:
+        expected = Path(os.environ.get('LOCALAPPDATA', '')) / 'lsi-cowrie-soc' / 'events.jsonl'
+        if Path(source).resolve() == expected.resolve():
+            transfer_status = str(expected.with_name('transfer-status.json'))
     store = SIEMStore(path)
     st.sidebar.markdown('**NULL-FORGERS**  \nLSI-COWRIE / BLUE TEAM')
     st.sidebar.caption('LOCAL / READ ONLY SENSOR DATA')
@@ -35,7 +40,7 @@ def main():
 
     @st.fragment(run_every=5)
     def decoy_observer():
-        view = decoy_observer_view(store, source)
+        view = decoy_observer_view(store, source, transfer_status_path=transfer_status)
         summary = view['summary']
         st.caption('LIVE SENSOR OVERVIEW  ·  ' + summary['dataset_label'])
         st.title('Decoy Observer')
@@ -51,11 +56,26 @@ def main():
             st.warning('Demo or mixed synthetic data. Counts include labeled fixture records.')
         columns = st.columns(5)
         for col, label, value in zip(columns,
-            ('Active SSH sessions', 'Total observed sessions', 'Commands recorded',
+            ('Recently observed open sessions', 'Total observed sessions', 'Commands recorded',
              'Probe-pattern findings', 'Completed sessions'),
-            (summary['active_sessions'], summary['total_sessions'], summary['commands_recorded'],
+            (summary['confirmed_active_sessions'] if summary['confirmed_active_sessions'] is not None else '—',
+             summary['total_sessions'], summary['commands_recorded'],
              summary['probe_findings'], summary['completed_sessions'])):
             col.metric(label, value)
+        st.caption('Last observed open sessions: ' + str(summary['last_observed_open_sessions']) +
+                   ' · Connection state is unconfirmed when transfer, collection, or session activity is stale.')
+        if view['transport'] is not None:
+            transfer = view['transport']
+            st.caption('Windows transfer: ' + transfer['health'] +
+                       ' · Last success: ' + (transfer['last_success_utc'] or 'Never') +
+                       ' · Bytes: ' + str(transfer['transferred_bytes'] if transfer['transferred_bytes'] is not None else 'Unknown') +
+                       ' · Events: ' + str(transfer['event_count'] if transfer['event_count'] is not None else 'Unknown') +
+                       ' · Errors: ' + str(transfer['error_count'] if transfer['error_count'] is not None else 'Unknown'))
+            st.caption('Last source event: ' + (transfer['source_last_event_utc'] or 'Unknown') +
+                       ' · Event age: ' + (str(transfer['source_event_age_seconds']) + 's'
+                                          if transfer['source_event_age_seconds'] is not None else 'Unknown') +
+                       ' · Last transfer error: ' + (transfer['last_error_code'] or 'None'))
+            st.caption('Event age shows the latest observed command/session record; an idle sensor may have no new events.')
         st.caption('Last received event: ' + (summary['last_event_timestamp'] or 'Waiting for data'))
         st.subheader('Live session timeline')
         st.dataframe(view['timeline'], use_container_width=True, hide_index=True)
@@ -89,13 +109,14 @@ def main():
             st.warning('Collector ' + view['collector_health'] + ' · waiting for current data')
         cols = st.columns(5)
         for col, (label, value) in zip(cols, (
-            ('Events', view['total_events']), ('Active sessions', view['active_sessions']),
+            ('Events', view['total_events']), ('Last observed open sessions', view['active_sessions']),
             ('Completed sessions', view['completed_sessions']),
             ('Auth failures', view['authentication_failures']), ('Open alerts', view['open_alerts']))):
             col.metric(label, value)
         st.write('Last event:', view['last_event_timestamp'] or 'No observed events')
         st.write('Last ingestion:', view['last_successful_ingestion'] or 'Never')
         st.write('Last collector scan:', view['last_successful_scan'] or 'Never')
+        st.caption('Open-session rows are historical observations; Decoy Observer checks transfer and activity freshness.')
         st.dataframe(timeline_view(store, limit=25), use_container_width=True, hide_index=True)
 
     @st.fragment(run_every=5)
@@ -114,8 +135,9 @@ def main():
 
     @st.fragment(run_every=5)
     def live_sessions():
-        st.caption(overview_view(store, source)['dataset_label'])
-        rows = store.sessions(limit=100)
+        view = decoy_observer_view(store, source, transfer_status_path=transfer_status)
+        st.caption(view['summary']['dataset_label'] + ' · ' + view['status'])
+        rows = view['sessions']
         st.dataframe(rows, use_container_width=True, hide_index=True)
         if not rows:
             st.info('No observed sessions')

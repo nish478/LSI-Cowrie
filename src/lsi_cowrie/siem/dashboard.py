@@ -1,7 +1,7 @@
 """Testable, read-only queries for the Streamlit presentation layer."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
 
@@ -25,19 +25,99 @@ def overview_view(store, source_path=None, *, now=None):
     return view
 
 
-def decoy_observer_view(store, source_path=None, *, now=None):
+def transfer_status_view(path=None, *, now=None):
+    """Validated transport metadata only; event payloads never enter this file."""
+    empty = {'health': 'unavailable', 'last_success_utc': None, 'last_changed_utc': None,
+             'transferred_bytes': None, 'event_count': None, 'error_count': None,
+             'source_last_event_utc': None, 'source_event_age_seconds': None,
+             'last_error_code': None}
+    if not path:
+        return empty
+    try:
+        file = Path(path)
+        if file.stat().st_size > 4096:
+            return empty
+        data = json.loads(file.read_text(encoding='utf-8'))
+        if data.get('schema_version') != 1 or data.get('state') not in {'updated', 'unchanged', 'error', 'waiting'}:
+            return empty
+        success = data.get('last_success_utc')
+        changed = data.get('last_changed_utc')
+        current = datetime.now(timezone.utc) if now is None else now
+        parsed_success = datetime.fromisoformat(success.replace('Z', '+00:00')) if isinstance(success, str) else None
+        parsed_changed = datetime.fromisoformat(changed.replace('Z', '+00:00')) if isinstance(changed, str) else None
+        if any(value is not None and value.tzinfo is None for value in (parsed_success, parsed_changed)):
+            return empty
+        healthy = (data['state'] in {'updated', 'unchanged'} and parsed_success is not None
+                   and -5 <= (current - parsed_success).total_seconds() <= 15)
+        code = data.get('last_error_code')
+        if code is not None and (not isinstance(code, str) or len(code) > 48
+                                 or not all(char.isalnum() or char == '_' for char in code)):
+            code = 'transfer_error'
+        for key in ('transferred_bytes', 'event_count', 'error_count'):
+            if type(data.get(key)) is not int or data[key] < 0:
+                return empty
+        event_time = data.get('source_last_event_utc')
+        event_age = None
+        if event_time is not None:
+            if not isinstance(event_time, str) or len(event_time) > 40:
+                return empty
+            parsed_event = datetime.fromisoformat(event_time.replace('Z', '+00:00'))
+            if parsed_event.tzinfo is None:
+                return empty
+            event_age = max(0, int((current - parsed_event).total_seconds()))
+            event_time = parsed_event.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')
+        return {'health': 'healthy' if healthy else 'stale', 'last_success_utc': success,
+                'last_changed_utc': changed, 'transferred_bytes': data['transferred_bytes'],
+                'event_count': data['event_count'], 'error_count': data['error_count'],
+                'source_last_event_utc': event_time, 'source_event_age_seconds': event_age,
+                'last_error_code': code,
+                '_changed_at': parsed_changed}
+    except (OSError, ValueError, TypeError, AttributeError, OverflowError):
+        return empty
+
+
+def decoy_observer_view(store, source_path=None, *, now=None, transfer_status_path=None):
     """One bounded presentation snapshot from the existing sanitized SIEM store."""
     summary = overview_view(store, source_path, now=now)
+    current = datetime.now(timezone.utc) if now is None else now
+    transport = transfer_status_view(transfer_status_path, now=current) if transfer_status_path else None
+    scan = summary['last_successful_scan']
+    caught_up = True
+    if transport is not None:
+        caught_up = transport['health'] == 'healthy'
+        changed = transport.get('_changed_at')
+        if caught_up and changed is not None:
+            try:
+                scanned = datetime.fromisoformat(scan.replace('Z', '+00:00')) if scan else None
+                caught_up = scanned is not None and scanned >= changed
+            except ValueError:
+                caught_up = False
+    trusted = summary['collector_health'] == 'healthy' and caught_up
+    cutoff = (current - timedelta(seconds=60)).isoformat().replace('+00:00', 'Z')
+    upper = (current + timedelta(seconds=5)).isoformat().replace('+00:00', 'Z')
+    summary['confirmed_active_sessions'] = store.recent_open_sessions(cutoff, upper) if trusted else None
+    summary['last_observed_open_sessions'] = summary['active_sessions']
+    summary['transport_health'] = transport['health'] if transport else 'not_configured'
     if summary['synthetic_events']:
         status = 'DEMO'
-    elif summary['collector_health'] == 'healthy':
+    elif trusted:
         status = 'OBSERVED'
-    elif summary['collector_health'] == 'stale':
+    elif summary['collector_health'] == 'stale' or (transport is not None and summary['total_events']):
         status = 'STALE'
     else:
         status = 'DISCONNECTED'
-    return {'summary': summary, 'status': status,
-            'sessions': store.sessions(limit=40),
+    sessions = store.sessions(limit=40)
+    for row in sessions:
+        if row['closed_at']:
+            row['connection_state'] = 'closed'
+        elif trusted and row['opened_at'] and cutoff <= row['last_event_at'] <= upper:
+            row['connection_state'] = 'recently observed open'
+        else:
+            row['connection_state'] = 'open in last snapshot; current state unconfirmed'
+    if transport is not None:
+        transport.pop('_changed_at', None)
+    return {'summary': summary, 'status': status, 'transport': transport,
+            'sessions': sessions,
             'timeline': timeline_view(store, limit=40),
             'commands': timeline_view(store, category='command', limit=40),
             'findings': threat_view(store, category='inspection_pattern')[:40]}

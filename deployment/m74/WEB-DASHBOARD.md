@@ -1,5 +1,8 @@
 # M7.4D: read-only share, private Kali export, Windows browser
 
+For the repaired timed Windows guestcontrol transfer and Streamlit session
+freshness checks, follow [M7.12 live sync](../../docs/M7.12-LIVE-EVENT-SYNC.md).
+
 No Cowrie image rebuild, SSH port change, or writable VirtualBox shared folder
 is needed. `run-soc-kali.sh` runs under `nish`. Its only privileged action is
 `sudo -n docker cp` to read the development container's JSON log. The raw
