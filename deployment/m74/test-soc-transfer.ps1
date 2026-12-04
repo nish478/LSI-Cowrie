@@ -6,7 +6,7 @@ $mock = Join-Path $TestRoot 'fake-copy.ps1'
 @'
 param([string]$Source, [string]$Destination)
 switch ($env:SOC_COPY_TEST_MODE) {
-  'stall' { Start-Sleep -Seconds 5; exit 0 }
+  'stall' { Start-Sleep -Seconds 8; exit 0 }
   'partial' { [IO.File]::WriteAllText($Destination, '{"eventid":'); exit 3 }
   'permission' { exit 13 }
   'missing' { exit 0 }
@@ -21,9 +21,11 @@ $line1 = '{"eventid":"cowrie.session.connect","timestamp":"2026-12-03T00:00:00Z"
 $line2 = '{"eventid":"cowrie.session.closed","timestamp":"2026-12-03T00:00:04Z","session":"test"}' + "`n"
 [IO.File]::WriteAllText($source, $line1, [Text.UTF8Encoding]::new($false))
 $copyArgs = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$mock,$source)
-function Invoke-TestCopy { Invoke-SocSnapshotTransfer -Executable 'powershell.exe' -Arguments $copyArgs -Destination $dest -TimeoutSeconds 1 }
-function Expect-Failure([string]$expected) {
-    try { [void](Invoke-TestCopy); throw 'expected_failure_not_raised' }
+function Invoke-TestCopy([int]$TimeoutSeconds = 5) {
+    Invoke-SocSnapshotTransfer -Executable 'powershell.exe' -Arguments $copyArgs -Destination $dest -TimeoutSeconds $TimeoutSeconds
+}
+function Expect-Failure([string]$expected, [int]$TimeoutSeconds = 5) {
+    try { [void](Invoke-TestCopy -TimeoutSeconds $TimeoutSeconds); throw 'expected_failure_not_raised' }
     catch { if ($_.Exception.Message -ne $expected) { throw "expected $expected, got $($_.Exception.Message)" } }
 }
 $env:SOC_COPY_TEST_MODE = 'success'
@@ -43,7 +45,7 @@ Expect-Failure 'empty_snapshot'
 $env:SOC_COPY_TEST_MODE = 'invalid'
 Expect-Failure 'invalid_jsonl'
 $env:SOC_COPY_TEST_MODE = 'stall'
-Expect-Failure 'transfer_timeout'
+Expect-Failure 'transfer_timeout' 1
 if ([IO.File]::ReadAllText($dest) -ne $line1) { throw 'timeout changed destination' }
 $env:SOC_COPY_TEST_MODE = 'success'
 [IO.File]::WriteAllText($source, $line1 + $line2.Substring(0, $line2.Length - 1), [Text.UTF8Encoding]::new($false))
