@@ -67,7 +67,8 @@ class TestUnifiedDashboard(unittest.TestCase):
         self.assertIn("st.Page(decoy_observer, title='Decoy Observer', default=True)", source)
         for title in ('Live Sessions', 'Command Activity', 'Probe Intelligence',
                       'SIEM Overview', 'Threat Detection', 'Event Explorer',
-                      'Session Investigation', 'C1–C6 Research Analytics', 'System Health'):
+                      'Session Investigation', 'C1–C6 Research Analytics',
+                      'Stock vs LSI Comparison', 'System Health'):
             self.assertIn("title='" + title + "'", source)
 
 

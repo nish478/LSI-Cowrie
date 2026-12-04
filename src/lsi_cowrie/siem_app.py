@@ -9,6 +9,7 @@ from lsi_cowrie.siem.storage import SIEMStore
 from lsi_cowrie.siem.dashboard import (overview_view, timeline_view, threat_view,
                                        session_view, research_view, decoy_observer_view)
 from lsi_cowrie.siem.dashboard import noise_dashboard_view
+from lsi_cowrie.comparison_app import render_comparison_page
 
 
 def main():
@@ -238,7 +239,11 @@ def main():
         st.write('Last collector scan:', view['last_successful_scan'] or 'Never')
         st.write('SQLite schema:', 3)
 
-    research_pages = [st.Page(research, title='C1–C6 Research Analytics')]
+    def stock_lsi_comparison():
+        render_comparison_page(st, key_prefix='decoy_comparison')
+
+    research_pages = [st.Page(research, title='C1–C6 Research Analytics'),
+                      st.Page(stock_lsi_comparison, title='Stock vs LSI Comparison')]
     benchmark_path = os.environ.get('LSI_SIEM_BENCHMARK')
     if benchmark_path:
         try:

@@ -1,12 +1,32 @@
 # Stock Cowrie versus LSI-Cowrie: evidence comparison
 
-This standalone Streamlit tool is separate from Decoy Observer and the SIEM.
+This read-only comparison page is now available in the unified Decoy Observer
+sidebar under **Research and Operations → Stock vs LSI Comparison**. The
+standalone Streamlit tool remains available as a fallback.
 It reads two saved diagnostic-command captures and asks the same C1–C6
 consistency questions of each. It does **not** connect to either SSH server,
 write to SQLite, modify Cowrie, or claim that different values or process
 counts are failures. It starts with no comparison until both files are added.
 
-## Start the judge interface on Windows
+## Open inside Decoy Observer on Windows
+
+From the repository root in PowerShell, using the existing Streamlit install:
+
+```powershell
+$env:PYTHONPATH = 'src'
+$env:LSI_SIEM_SOURCE = Join-Path $env:LOCALAPPDATA 'lsi-cowrie-soc\events.jsonl'
+$env:LSI_SIEM_DB = Join-Path $env:LOCALAPPDATA 'lsi-cowrie-siem\siem.sqlite3'
+& 'C:\Users\NISHANTH VERMA\AppData\Local\Programs\Python\Python313\python.exe' -m streamlit run src/lsi_cowrie/siem_app.py --server.address 127.0.0.1 --server.port 8767
+```
+
+If Decoy Observer is already running, use its existing browser tab at
+`http://127.0.0.1:8767/` and select **Stock vs LSI Comparison** in the
+sidebar. Upload Stock on the left and LSI on the right. These uploads are
+processed in page memory; they do not enter the SIEM SQLite database or event
+collector. The normal live monitoring and C1–C6 Research Analytics pages
+remain in the sidebar. Do not start a second server on port 8767.
+
+## Standalone fallback on Windows
 
 From the repository root in PowerShell, using the existing Streamlit install:
 

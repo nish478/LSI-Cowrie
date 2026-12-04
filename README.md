@@ -144,6 +144,8 @@ substitute faulty C implementations and zero budgets to verify negative findings
 
 The local Streamlit landing page is now **Decoy Observer**, with SIEM tools in
 sidebar navigation. See [M7.10 dashboard setup](docs/M7.10-UNIFIED-DASHBOARD.md).
+The [Stock vs LSI evidence comparison](docs/STOCK_VS_LSI_COMPARISON.md) is
+also available in its Research and Operations sidebar group.
 
 ## Living Decoy Noise Engine prototype
 
