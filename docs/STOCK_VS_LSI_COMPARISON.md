@@ -43,6 +43,66 @@ report has no external CSS, JavaScript, fonts, or network dependency.
 
 ## Evidence JSON format
 
+## Capture real evidence from the authorized Red Team Linux laptop
+
+The separate `lsi_cowrie.evidence_capture` utility runs the twelve documented
+read-only diagnostics over SSH. It accepts only an explicit private/loopback
+IP, a previously verified host key, and an operator approval flag. It prompts
+for the SSH password without displaying or storing it. It produces two real
+samples by default, starting approximately 15 seconds apart. Every command's
+client-side UTC timestamps, stdout, stderr, and SSH exit status are retained.
+It never connects until invoked by an operator. Use only endpoints you are
+authorized to test.
+
+On the Red Team laptop, use the **current ASUS Wi-Fi IP**. Verify each SSH
+host-key fingerprint against a trusted value obtained separately from the
+operator or server owner. `ssh-keyscan` collects *candidate* keys; its output
+alone does not establish trust. Keep the verified entries in a private file
+with `[ASUS_IP]:2223` and `[ASUS_IP]:2222` names. Do not bypass host-key
+checking or use SSH's `StrictHostKeyChecking=no`.
+
+```bash
+cd /path/to/LSI-Cowrie-Milestone1-Starter/LSI-Cowrie-Starter
+python3 -m venv "$HOME/.venvs/lsi-evidence"
+"$HOME/.venvs/lsi-evidence/bin/pip" install -e '.[audit]'
+export ASUS_IP='REPLACE_WITH_CURRENT_ASUS_WIFI_IP'
+mkdir -p "$HOME/.local/state/lsi-cowrie-evidence"
+chmod 700 "$HOME/.local/state/lsi-cowrie-evidence"
+ssh-keyscan -T 5 -p 2223 "$ASUS_IP" > "$HOME/.local/state/lsi-cowrie-evidence/stock-candidate.keys"
+ssh-keyscan -T 5 -p 2222 "$ASUS_IP" > "$HOME/.local/state/lsi-cowrie-evidence/lsi-candidate.keys"
+ssh-keygen -lf "$HOME/.local/state/lsi-cowrie-evidence/stock-candidate.keys" -E sha256
+ssh-keygen -lf "$HOME/.local/state/lsi-cowrie-evidence/lsi-candidate.keys" -E sha256
+# STOP here until both candidate fingerprints match independently trusted values.
+# Only after verifying them, put both entries in the pinned-key file:
+export VERIFIED_KEYS="$HOME/.ssh/lsi-cowrie-verified-hosts"
+cat "$HOME/.local/state/lsi-cowrie-evidence/stock-candidate.keys" "$HOME/.local/state/lsi-cowrie-evidence/lsi-candidate.keys" > "$VERIFIED_KEYS"
+chmod 600 "$VERIFIED_KEYS"
+"$HOME/.venvs/lsi-evidence/bin/python" -B -m lsi_cowrie.evidence_capture --authorized-lab-target --target stock --host "$ASUS_IP" --port 2223 --username rppt --known-hosts "$VERIFIED_KEYS" --output-dir "$HOME/.local/state/lsi-cowrie-evidence"
+"$HOME/.venvs/lsi-evidence/bin/python" -B -m lsi_cowrie.evidence_capture --authorized-lab-target --target lsi --host "$ASUS_IP" --port 2222 --username rppt --known-hosts "$VERIFIED_KEYS" --output-dir "$HOME/.local/state/lsi-cowrie-evidence"
+```
+
+`rppt` is only a known test username; use another approved account if a target
+rejects it. The tool fails rather than inventing zero if SSH exec or an exit
+status is unavailable. It also fails if output exceeds the comparison schema
+limits or if a prior capture exists. It does not fall back to an interactive
+shell, whose per-command status cannot be established by this schema. The
+private files are **not** automatically uploaded, copied, or committed.
+
+Validate each file locally before importing it:
+
+```bash
+"$HOME/.venvs/lsi-evidence/bin/python" -B -c 'from lsi_cowrie.comparison_report import import_evidence; import sys; b=import_evidence(sys.argv[1], expected_target=sys.argv[2]); print(b["target"], b["provenance"], len(b["samples"]), "samples", [len(s["commands"]) for s in b["samples"]], "commands per sample")' "$HOME/.local/state/lsi-cowrie-evidence/private-stock.json" stock
+"$HOME/.venvs/lsi-evidence/bin/python" -B -c 'from lsi_cowrie.comparison_report import import_evidence; import sys; b=import_evidence(sys.argv[1], expected_target=sys.argv[2]); print(b["target"], b["provenance"], len(b["samples"]), "samples", [len(s["commands"]) for s in b["samples"]], "commands per sample")' "$HOME/.local/state/lsi-cowrie-evidence/private-lsi.json" lsi
+```
+
+Transfer these two **private diagnostic captures** to the operator's private
+machine using an approved secure method, then select **Stock vs LSI
+Comparison** in Decoy Observer and upload each file to its matching column.
+Do not place them in the repository, SOC event export, or SIEM database.
+The comparison engine may mark checks INCONCLUSIVE if sequential commands
+span more than its two-second tolerance; the utility preserves actual times.
+The utility has not been run against the live lab from this development host.
+
 Use one file per target, at most 1 MiB each and at most three samples. The
 Stock file must have `target="stock"`; the LSI file must have `target="lsi"`.
 `provenance` must be `observed_ssh` for an operator-captured SSH transcript
