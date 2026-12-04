@@ -12,16 +12,30 @@ they do not automatically prove what the honeypots returned. Use the separate
 ## Optional Stock companion on Kali
 
 The actual JSON log path in `cowrie-stock-remote` has **not** been verified
-from Windows. Before starting, read its effective configuration and locate
-the JSON log with authorized, read-only commands:
+from Windows. Before starting, confirm the container is running with a
+read-only Docker query:
 
 ```sh
 sudo docker ps --filter name='^/cowrie-stock-remote$' --format '{{.Names}} {{.Status}}'
-sudo docker exec cowrie-stock-remote sh -c 'find /home/cowrie -path "*/var/log/cowrie/cowrie.json" -type f -print 2>/dev/null'
 ```
 
-If no path is confirmed, stop here. The page will display **DISCONNECTED /
-Waiting for sanitized data**. Do not invent events or point the Stock column
+The Stock image may not have a shell. Do **not** use `docker exec sh` to find
+the log. Use `docker inspect` to check its working directory, then test a
+candidate full path with a read-only `docker cp` archive listing. The listing
+prints only an archive member name, never raw JSON events:
+
+```sh
+set -o pipefail
+sudo docker inspect --format '{{.Config.WorkingDir}}' cowrie-stock-remote
+sudo docker cp 'cowrie-stock-remote:/CONFIRMED/ABSOLUTE/PATH/var/log/cowrie/cowrie.json' - | tar -tf -
+```
+
+If Docker reports that the candidate path is absent, use the image's
+documented working directory or mounted log path to form another candidate.
+Do not start the companion until the copy succeeds. No container shell is
+required. If no path can be confirmed, report the missing Stock log as a
+deployment blocker rather than changing the container. The page will display
+**DISCONNECTED / Waiting for sanitized data**. Do not point the Stock column
 at the LSI export.
 
 After confirming the full container path, run this **new, optional** companion
@@ -33,6 +47,12 @@ or the LSI monitoring process.
 
 ```sh
 cd /media/sf_LSI-COWRIE/LSI-Cowrie-Milestone1-Starter/LSI-Cowrie-Starter
+stock_runtime="${XDG_RUNTIME_DIR:-/tmp}/lsi-cowrie-stock-soc-$(id -u)"
+mkdir -p "$stock_runtime" && chmod 700 "$stock_runtime"
+sudo -v
+PYTHONPATH=src python3 -B -m lsi_cowrie.stock_snapshot --once --log-path '/CONFIRMED/ABSOLUTE/PATH/var/log/cowrie/cowrie.json' --dest "$stock_runtime/cowrie.json"
+stat -c '%U %a %s %n' "$stock_runtime/cowrie.json"
+# If the one-time read succeeds, start the optional ongoing companion:
 sh deployment/live-comparison/run-stock-soc-kali.sh '/CONFIRMED/ABSOLUTE/PATH/var/log/cowrie/cowrie.json'
 ```
 
@@ -68,6 +88,16 @@ cd 'C:\Users\NISHANTH VERMA\OneDrive\Desktop\LSI-COWRIE\LSI-Cowrie-Milestone1-St
 .\deployment\live-comparison\pull-stock-windows.ps1 -VmName '<KALI_VM_NAME>' -GuestExportPath '<PRINTED_STOCK_EXPORT_PATH>' -PollSeconds 5 -TimeoutSeconds 20
 ```
 
+In another PowerShell terminal, verify the **separate** Stock file and its
+transfer heartbeat without printing event contents:
+
+```powershell
+$stockDir = Join-Path $env:LOCALAPPDATA 'lsi-cowrie-stock-soc'
+$lsiFile = Join-Path $env:LOCALAPPDATA 'lsi-cowrie-soc\events.jsonl'
+Get-Item (Join-Path $stockDir 'stock-events.jsonl'), $lsiFile | Select-Object FullName,Length,LastWriteTimeUtc
+Get-Content (Join-Path $stockDir 'transfer-status.json') -Raw | ConvertFrom-Json | Select-Object state,last_success_utc,last_changed_utc,event_count,error_count,last_error_code
+```
+
 The existing Decoy Observer at `http://127.0.0.1:8767/` can remain running.
 Refresh its browser tab after Streamlit reloads the edited source, then select
 **Live Stock vs LSI**. If the app does not hot reload, wait for a planned
@@ -84,8 +114,14 @@ $env:LSI_STOCK_EVENTS_SOURCE = Join-Path $env:LOCALAPPDATA 'lsi-cowrie-stock-soc
 Only the latest 1 MiB and 50 recent rows from each file are displayed. The
 reader ignores malformed, duplicate, oversized, and partial JSONL lines.
 `LIVE` means both the local file and its newest event are recent; it is not a
-proof of upstream container health. `STALE` means no recent valid event or
-file update, and previously open sessions are labeled unconfirmed.
+proof of upstream container health. With the separate Stock transfer-status
+file present, `LIVE` means a successful recent Windows transfer, even when
+the latest event is old because the sensor is idle. The page shows transfer
+health and last successful transfer separately from the newest observed
+event. An open session means only that its close event was not observed; it
+is never presented as a confirmed active SSH connection. `STALE` means the
+transfer is stale or its status is unavailable, and open sessions are labeled
+unconfirmed.
 `DISCONNECTED` means the configured file is missing or unreadable. An idle
 but functioning sensor can therefore show `STALE`. Commands outside the
 diagnostic allowlist display as **[command text omitted]**, protecting

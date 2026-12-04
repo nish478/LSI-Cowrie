@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -10,11 +11,13 @@ import re
 
 from .soc_live import safe_event
 from .cloud_soc import COMMANDS as SAFE_COMMANDS
+from .siem.dashboard import transfer_status_view
 
 MAX_TAIL_BYTES = 1_048_576
 MAX_LINE_BYTES = 16_384
 MAX_ROWS = 50
-KINDS = {'cowrie.command.input', 'cowrie.session.connect', 'cowrie.session.closed'}
+KINDS = {'cowrie.command.input', 'cowrie.session.connect', 'cowrie.session.closed',
+         'cowrie.login.success', 'cowrie.login.failed'}
 
 
 def _timestamp(value):
@@ -36,13 +39,16 @@ def _safe_text(value, limit):
     value = re.sub(r'(?i)(--(?:password|token|secret)\s+)(\S+)',
                    r'\1[REDACTED]', value)
     value = re.sub(r'(?i)\b(?:\d{1,3}\.){3}\d{1,3}\b', '[address]', value)
-    return value[:limit]
+    return html.escape(value[:limit], quote=True)
 
 
-def read_feed(path, label, *, now=None):
+def read_feed(path, label, *, now=None, transfer_status_path=None):
     """Read a bounded tail of a sanitized JSONL snapshot without storing it."""
     empty = {'source': label, 'status': 'DISCONNECTED', 'last_event': None,
              'commands': [], 'sessions': [], 'malformed': 0, 'note': 'Waiting for sanitized data',
+             'error': 'source_not_configured' if not path else 'source_file_missing',
+             'last_successful_transfer': None, 'last_local_file_update': None,
+             'transfer_health': 'unavailable',
              '_fingerprint': None}
     if not path:
         return empty
@@ -58,8 +64,15 @@ def read_feed(path, label, *, now=None):
                 boundary = chunk.find(b'\n')
                 chunk = chunk[boundary + 1:] if boundary >= 0 else b''
             raw_lines = chunk.splitlines(keepends=True)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return empty
+    except (OSError, ValueError):
+        return dict(empty, error='source_unreadable', note='Sanitized source cannot be read')
+    has_status = bool(transfer_status_path and Path(transfer_status_path).is_file())
+    transfer = transfer_status_view(transfer_status_path, now=current) if has_status else None
+    transfer_health = transfer['health'] if transfer else 'unavailable'
+    last_success = transfer['last_success_utc'] if transfer else None
+    local_update = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
     rows, seen, malformed = [], set(), 0
     for raw in raw_lines[-1000:]:
         if not raw.endswith(b'\n') or len(raw) > MAX_LINE_BYTES:
@@ -84,25 +97,30 @@ def read_feed(path, label, *, now=None):
             malformed += 1
     if not rows:
         return dict(empty, status='STALE', malformed=malformed,
-                    note='No valid session or command events in the bounded source tail')
+                    error='no_valid_events', transfer_health=transfer_health,
+                    last_successful_transfer=last_success, last_local_file_update=local_update,
+                    note='No valid Cowrie events in the bounded source tail')
     rows.sort(key=lambda item: item[0])
     last = rows[-1][0]
     file_age = (current - datetime.fromtimestamp(stat.st_mtime, timezone.utc)).total_seconds()
     event_age = (current - last).total_seconds()
     # Recent file modification alone cannot establish a healthy upstream feed.
-    live = -5 <= file_age <= 30 and -5 <= event_age <= 60
+    if has_status:
+        live = transfer_health == 'healthy'
+    else:
+        live = -5 <= file_age <= 30 and -5 <= event_age <= 60
     sessions = {}
     commands = []
     for stamp, event in rows:
         sid = _safe_text(event['session'], 80)
         kind = event['eventid']
         if kind == 'cowrie.session.connect':
-            sessions[sid] = {'session': sid, 'status': 'Observed connected',
+            sessions[sid] = {'session': sid, 'status': 'Opened; close not observed',
                              'last_event': stamp.isoformat(), 'source': label}
         elif kind == 'cowrie.session.closed':
             sessions[sid] = {'session': sid, 'status': 'Observed disconnected',
                              'last_event': stamp.isoformat(), 'source': label}
-        else:
+        elif kind == 'cowrie.command.input':
             entered = event.get('input', '')
             commands.append({'timestamp': stamp.isoformat(), 'session': sid,
                              'command': entered if entered in SAFE_COMMANDS or entered == 'hostname'
@@ -110,23 +128,31 @@ def read_feed(path, label, *, now=None):
                              'source': label})
     if not live:
         for session in sessions.values():
-            if session['status'] == 'Observed connected':
-                session['status'] = 'Last seen connected; current state unconfirmed'
+            if session['status'] == 'Opened; close not observed':
+                session['status'] = 'Opened in stale data; current state unconfirmed'
     return {'source': label, 'status': 'LIVE' if live else 'STALE',
             'last_event': last.isoformat(), 'commands': commands[-MAX_ROWS:][::-1],
             'sessions': list(sessions.values())[-MAX_ROWS:][::-1], 'malformed': malformed,
+            'error': None if live else ('transfer_stale' if has_status else 'source_stale'),
+            'last_successful_transfer': last_success, 'last_local_file_update': local_update,
+            'transfer_health': transfer_health,
             '_fingerprint': hashlib.sha256(chunk).hexdigest(),
-            'note': 'Recent sanitized events observed' if live else 'Source or events are stale; current sessions unconfirmed'}
+            'note': ('Recent successful transfer; last command may be older while sensor is idle' if live and has_status
+                     else 'Recent sanitized events observed' if live
+                     else 'Transfer or source update is stale; current sessions unconfirmed')}
 
 
-def comparison_view(stock_path, lsi_path, *, now=None):
+def comparison_view(stock_path, lsi_path, *, now=None,
+                    stock_transfer_status_path=None, lsi_transfer_status_path=None):
     """Keep feeds separate and refuse configuration pointing both at one file."""
-    if stock_path and lsi_path and Path(stock_path).resolve() == Path(lsi_path).resolve():
-        raise ValueError('Stock and LSI event sources must be different files')
-    stock = read_feed(stock_path, 'stock', now=now)
-    lsi = read_feed(lsi_path, 'lsi', now=now)
-    if stock['_fingerprint'] is not None and stock['_fingerprint'] == lsi['_fingerprint']:
-        raise ValueError('Stock and LSI event sources contain identical data')
+    lsi = read_feed(lsi_path, 'lsi', now=now, transfer_status_path=lsi_transfer_status_path)
+    same_path = bool(stock_path and lsi_path and Path(stock_path).resolve() == Path(lsi_path).resolve())
+    stock = read_feed(None if same_path else stock_path, 'stock', now=now,
+                      transfer_status_path=stock_transfer_status_path)
+    if same_path or (stock['_fingerprint'] is not None and stock['_fingerprint'] == lsi['_fingerprint']):
+        stock = dict(stock, status='DISCONNECTED', commands=[], sessions=[],
+                     error='source_collision', note='Stock source matches LSI source; check Stock-only export configuration',
+                     last_event=None, _fingerprint=None)
     common = sorted(({row['command'] for row in stock['commands']} &
                      {row['command'] for row in lsi['commands']}) - {'[command text omitted]'})
     return {'stock': stock, 'lsi': lsi, 'common_commands': common}

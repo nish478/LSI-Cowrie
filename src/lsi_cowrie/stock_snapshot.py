@@ -24,7 +24,14 @@ def copy_stock_snapshot(destination, log_path, *, run=subprocess.run):
     def stock_run(_command, **kwargs):
         return run(['sudo', '-n', 'docker', 'cp', source, '-'], **kwargs)
 
-    return copy_snapshot(destination, run=stock_run)
+    try:
+        return copy_snapshot(destination, run=stock_run)
+    except SnapshotError as exc:
+        if 'Cowrie JSON log unavailable' in str(exc):
+            raise SnapshotError('Stock JSON log unavailable: verify cowrie-stock-remote and the exact log path with docker cp') from exc
+        if 'Docker log copy timed out' in str(exc):
+            raise SnapshotError('Stock Docker log copy timed out; check cowrie-stock-remote and Docker') from exc
+        raise
 
 
 def main(argv=None):

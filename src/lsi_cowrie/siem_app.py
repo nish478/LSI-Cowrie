@@ -252,10 +252,15 @@ def main():
         if stock_source is None and os.name == 'nt':
             stock_source = str(Path(os.environ.get('LOCALAPPDATA', '')) /
                                'lsi-cowrie-stock-soc' / 'stock-events.jsonl')
+        stock_transfer_status = os.environ.get('LSI_STOCK_TRANSFER_STATUS')
+        if stock_transfer_status is None and stock_source:
+            stock_transfer_status = str(Path(stock_source).with_name('transfer-status.json'))
         try:
-            feeds = comparison_view(stock_source, source)
+            feeds = comparison_view(stock_source, source,
+                                    stock_transfer_status_path=stock_transfer_status,
+                                    lsi_transfer_status_path=transfer_status)
         except ValueError:
-            st.error('Stock and LSI must use distinct sanitized event files.')
+            st.error('The comparison source configuration is invalid. Check the separate Stock path.')
             return
         for column, key, heading in zip(st.columns(2), ('stock', 'lsi'),
                                          ('WITHOUT LSI — Stock Cowrie', 'WITH LSI — LSI-Cowrie')):
@@ -264,6 +269,13 @@ def main():
                 st.subheader(heading)
                 st.metric('Feed freshness', feed['status'])
                 st.caption(feed['note'])
+                if feed['error']:
+                    st.warning('Source status: ' + feed['error'])
+                st.caption('Transfer health: ' + feed['transfer_health'] +
+                           ' · Last successful transfer: ' +
+                           (feed['last_successful_transfer'] or 'Not verified'))
+                st.caption('Last local file update: ' +
+                           (feed['last_local_file_update'] or 'No file'))
                 st.caption('Latest observed event: ' + (feed['last_event'] or 'Waiting for data'))
                 if feed['malformed']:
                     st.warning(str(feed['malformed']) + ' malformed or mismatched record(s) skipped in the bounded tail')
