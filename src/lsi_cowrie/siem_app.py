@@ -10,6 +10,7 @@ from lsi_cowrie.siem.dashboard import (overview_view, timeline_view, threat_view
                                        session_view, research_view, decoy_observer_view)
 from lsi_cowrie.siem.dashboard import noise_dashboard_view
 from lsi_cowrie.comparison_app import render_comparison_page
+from lsi_cowrie.live_comparison import comparison_view
 
 
 def main():
@@ -242,8 +243,44 @@ def main():
     def stock_lsi_comparison():
         render_comparison_page(st, key_prefix='decoy_comparison')
 
+    @st.fragment(run_every=5)
+    def live_stock_lsi():
+        st.title('Live Stock vs LSI')
+        st.caption('READ-ONLY SANITIZED COMMAND OBSERVATIONS')
+        st.write('These records show what the SSH clients entered. They do not automatically prove what the honeypots returned.')
+        stock_source = os.environ.get('LSI_STOCK_EVENTS_SOURCE')
+        if stock_source is None and os.name == 'nt':
+            stock_source = str(Path(os.environ.get('LOCALAPPDATA', '')) /
+                               'lsi-cowrie-stock-soc' / 'stock-events.jsonl')
+        try:
+            feeds = comparison_view(stock_source, source)
+        except ValueError:
+            st.error('Stock and LSI must use distinct sanitized event files.')
+            return
+        for column, key, heading in zip(st.columns(2), ('stock', 'lsi'),
+                                         ('WITHOUT LSI — Stock Cowrie', 'WITH LSI — LSI-Cowrie')):
+            feed = feeds[key]
+            with column:
+                st.subheader(heading)
+                st.metric('Feed freshness', feed['status'])
+                st.caption(feed['note'])
+                st.caption('Latest observed event: ' + (feed['last_event'] or 'Waiting for data'))
+                if feed['malformed']:
+                    st.warning(str(feed['malformed']) + ' malformed or mismatched record(s) skipped in the bounded tail')
+                st.write('Latest recorded commands')
+                st.dataframe(feed['commands'], use_container_width=True, hide_index=True)
+                st.write('Observed session state')
+                st.dataframe(feed['sessions'], use_container_width=True, hide_index=True)
+                if not feed['commands'] and not feed['sessions']:
+                    st.info('Waiting for sanitized events from this sensor.')
+        st.subheader('Commands observed in both feeds')
+        st.caption('Matching command text only; timestamps and sessions are not paired.')
+        st.dataframe([{'command': command} for command in feeds['common_commands']],
+                     use_container_width=True, hide_index=True)
+
     research_pages = [st.Page(research, title='C1–C6 Research Analytics'),
-                      st.Page(stock_lsi_comparison, title='Stock vs LSI Comparison')]
+                      st.Page(stock_lsi_comparison, title='Stock vs LSI Comparison'),
+                      st.Page(live_stock_lsi, title='Live Stock vs LSI')]
     benchmark_path = os.environ.get('LSI_SIEM_BENCHMARK')
     if benchmark_path:
         try:
