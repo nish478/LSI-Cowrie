@@ -11,6 +11,7 @@ from lsi_cowrie.siem.dashboard import (overview_view, timeline_view, threat_view
 from lsi_cowrie.siem.dashboard import noise_dashboard_view
 from lsi_cowrie.comparison_app import render_comparison_page
 from lsi_cowrie.live_comparison import comparison_view, read_feed
+from lsi_cowrie.research_observations import build_research_observations
 
 
 def main():
@@ -215,11 +216,75 @@ def main():
             except (OSError, ValueError):
                 pass
         view = research_view(store, benchmark)
+        stock_source = os.environ.get('LSI_STOCK_EVENTS_SOURCE')
+        if stock_source is None and os.name == 'nt':
+            stock_source = str(Path(os.environ.get('LOCALAPPDATA', '')) /
+                               'lsi-cowrie-stock-soc' / 'stock-events.jsonl')
+        observed = build_research_observations(stock_source, source, view['audits'])
+        st.title('C1–C6 Research Analytics')
+        st.caption('OBSERVED COMMANDS ARE NOT COMMAND OUTPUTS OR AUDIT VERDICTS')
+        st.write('These counts come from bounded, sanitized command-input records. The independent SSH auditor alone evaluates response consistency.')
+        for column, label, value in zip(st.columns(4),
+            ('LSI diagnostic commands', 'Stock diagnostic commands',
+             'Diagnostic sessions across both sources', 'Independent SSH audits'),
+            (observed['lsi']['diagnostic_count'], observed['stock']['diagnostic_count'],
+             observed['lsi']['distinct_sessions'] + observed['stock']['distinct_sessions'],
+             len(view['audits']))):
+            column.metric(label, value)
+        st.subheader('Observed diagnostic activity · separate sources')
+        for column, label in zip(st.columns(2), ('stock', 'lsi')):
+            feed = observed[label]
+            with column:
+                st.write('**' + ('WITHOUT LSI · Stock Cowrie' if label == 'stock' else
+                                'WITH LSI · LSI-Cowrie') + '**')
+                if not feed['available']:
+                    st.info('Sanitized source unavailable: ' + feed['error'])
+                else:
+                    st.caption('Diagnostic entries: ' + str(feed['diagnostic_count']) +
+                               ' · Distinct sessions: ' + str(feed['distinct_sessions']) +
+                               ' · Past hour: ' + str(feed['recent_diagnostic_count']))
+                    st.caption('Latest diagnostic: ' + (feed['latest_diagnostic_utc'] or 'None observed'))
+                    if feed['bounded_tail']:
+                        st.warning('Showing a bounded source tail; counts are not all-time totals.')
+                    if feed['malformed_lines']:
+                        st.caption(str(feed['malformed_lines']) + ' malformed lines excluded')
+                    if feed['command_counts']:
+                        st.dataframe([{'Diagnostic entered': command, 'Observed entries': count}
+                                      for command, count in feed['command_counts'].items()],
+                                     use_container_width=True, hide_index=True)
+                    else:
+                        st.info('No documented diagnostic command observed in this source window.')
+        st.subheader('C1–C6 evidence matrix')
+        st.caption('Coverage counts distinct documented command names; contracts share some commands. PASS/FAIL requires an independent audit of actual SSH responses.')
+        st.dataframe([{'Contract': row['contract'] + ' · ' + row['name'],
+                       'Required commands': row['required_commands'],
+                       'Stock types seen': observed['stock']['coverage_by_contract'][row['contract']],
+                       'LSI types seen': observed['lsi']['coverage_by_contract'][row['contract']],
+                       'Stock observed': row['stock_observed'],
+                       'LSI observed': row['lsi_observed'],
+                       'Stock result': row['stock_result'],
+                       'LSI result': row['lsi_result']}
+                      for row in observed['contracts']], use_container_width=True, hide_index=True)
+        with st.expander('Missing command and output evidence by contract'):
+            st.write(observed['missing_evidence'])
+            st.dataframe([{'Contract': row['contract'],
+                           'Stock commands missing': row['stock_missing_commands'],
+                           'LSI commands missing': row['lsi_missing_commands'],
+                           'Stock outputs': row['stock_output_evidence'],
+                           'LSI outputs': row['lsi_output_evidence'],
+                           'Stock evaluated': row['stock_evaluated'],
+                           'LSI evaluated': row['lsi_evaluated'],
+                           'Stock audit UTC': row['stock_audit_utc'],
+                           'LSI audit UTC': row['lsi_audit_utc']}
+                          for row in observed['contracts']], use_container_width=True, hide_index=True)
         st.subheader('Independent C1–C6 auditor')
         summaries = [{key: audit[key] for key in ('audited_at', 'target_category', 'software_version',
                       'overall', 'measurement_status', 'comparison_id', 'trial')}
                      for audit in view['audits']]
-        st.dataframe(summaries, use_container_width=True, hide_index=True)
+        if summaries:
+            st.dataframe(summaries, use_container_width=True, hide_index=True)
+        else:
+            st.info('No independent C1–C6 audit has been performed. Recorded SSH commands alone cannot establish response consistency.')
         if view['audits']:
             selected = st.selectbox('Audit record', [item['audit_id'] for item in view['audits']])
             audit = next(item for item in view['audits'] if item['audit_id'] == selected)
@@ -232,15 +297,23 @@ def main():
                          use_container_width=True, hide_index=True)
             st.write('Sanitized evidence:', audit['evidence'])
         st.subheader('Stock versus LSI comparison')
-        st.dataframe(view['comparisons'], use_container_width=True, hide_index=True)
+        if view['comparisons']:
+            st.dataframe(view['comparisons'], use_container_width=True, hide_index=True)
+        else:
+            st.info('No paired Stock and LSI audit reports are stored. Use the separate Stock vs LSI Comparison page to import private SSH command-output captures for evaluation.')
         st.subheader('Rule-based probe findings')
-        st.dataframe(view['probes'], use_container_width=True, hide_index=True)
+        if view['probes']:
+            st.dataframe([{key: item.get(key) for key in
+                           ('event_timestamp', 'rule_id', 'severity', 'description', 'session_id', 'status')}
+                          for item in view['probes']], use_container_width=True, hide_index=True)
+        else:
+            st.info('No stored inspection-pattern findings. A finding describes observed behavior, not intent or C1–C6 quality.')
         st.subheader('Sequential vs parallel benchmark')
-        if view['benchmark']:
+        if view['benchmark'] and view['benchmark'].get('results'):
             st.caption('OFFLINE SYNTHETIC MEASUREMENT · not live sensor performance')
             st.dataframe(view['benchmark'].get('results', []), use_container_width=True, hide_index=True)
         else:
-            st.info('No measured synthetic benchmark supplied')
+            st.info('No measured benchmark supplied. Command-event counts do not measure latency or resource overhead.')
 
     @st.fragment(run_every=5)
     def health():
