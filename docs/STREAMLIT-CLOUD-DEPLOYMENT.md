@@ -61,6 +61,12 @@ explains public access for an app sourced from a private repository.
 
 ## Common failures
 
+- **`ImportError` at `src/lsi_cowrie/demo.py:2`:** Community Cloud is
+  launching the offline package demo as a script. Its relative import requires
+  package execution (`python -m lsi_cowrie.demo`) and it is not a Streamlit
+  entrypoint. In the Community Cloud app settings, set **Main file path** to
+  `streamlit_demo.py` (repository root), save, and reboot the app. This public
+  entrypoint imports only Streamlit and uses labeled synthetic data.
 - **Dependency build chooses `pyproject.toml`:** Confirm the root
   `requirements.txt` and `requirements-demo.txt` were pushed to the same
   branch as `streamlit_demo.py`. Community Cloud prefers `requirements.txt`
