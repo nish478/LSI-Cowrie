@@ -78,10 +78,10 @@ class LiveComparisonTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / 'stock.jsonl'
             source.write_bytes(event('cowrie.session.connect', 's'))
-            self.assertEqual(read_feed(source, 'stock', now=NOW)['sessions'][0]['status'], 'Opened; close not observed')
+            self.assertEqual(read_feed(source, 'stock', now=NOW)['sessions'][0]['status'], 'ACTIVE')
             with source.open('ab') as stream:
                 stream.write(event('cowrie.session.closed', 's'))
-            self.assertEqual(read_feed(source, 'stock', now=NOW)['sessions'][0]['status'], 'Observed disconnected')
+            self.assertEqual(read_feed(source, 'stock', now=NOW)['sessions'][0]['status'], 'CLOSED')
             rotated = source.with_suffix('.old')
             os.replace(source, rotated)
             source.write_bytes(event('cowrie.command.input', 'new', 'ps aux'))
@@ -96,21 +96,62 @@ class LiveComparisonTests(unittest.TestCase):
             source.write_bytes(event('cowrie.session.connect', 's', stamp=NOW - timedelta(hours=1)))
             view = read_feed(source, 'stock', now=NOW)
             self.assertEqual(view['status'], 'STALE')
-            self.assertIn('unconfirmed', view['sessions'][0]['status'])
+            self.assertEqual(view['sessions'][0]['status'], 'OPEN, UNVERIFIED')
 
-    def test_successful_idle_poll_keeps_feed_live_without_claiming_active_session(self):
+    def test_successful_idle_poll_keeps_feed_healthy_without_claiming_active_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, status = Path(tmp) / 'stock.jsonl', Path(tmp) / 'transfer-status.json'
             source.write_bytes(event('cowrie.session.connect', 's', stamp=NOW - timedelta(hours=1)))
             self._status(status)
             view = read_feed(source, 'stock', now=NOW, transfer_status_path=status)
-            self.assertEqual(view['status'], 'LIVE')
+            self.assertEqual(view['status'], 'HEALTHY')
             self.assertEqual(view['transfer_health'], 'healthy')
             self.assertEqual(view['last_successful_transfer'], NOW.isoformat())
-            self.assertEqual(view['sessions'][0]['status'], 'Opened; close not observed')
+            self.assertEqual(view['sessions'][0]['status'], 'OPEN, UNVERIFIED')
+            self.assertEqual(view['session_status'], 'NO ACTIVE SESSION')
+            self.assertEqual(view['active_count'], 0)
             self.assertEqual(read_feed(source, 'stock', now=NOW, transfer_status_path=status)['commands'], [])
             self._status(status, state='error')
             self.assertEqual(read_feed(source, 'stock', now=NOW, transfer_status_path=status)['status'], 'STALE')
+
+    def test_fresh_activity_close_precedence_and_other_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, status = Path(tmp) / 'lsi.jsonl', Path(tmp) / 'transfer-status.json'
+            self._status(status)
+            source.write_bytes(event('cowrie.session.connect', 'one', stamp=NOW - timedelta(seconds=30)) +
+                               event('cowrie.command.input', 'one', 'uptime', stamp=NOW - timedelta(seconds=5)) +
+                               event('cowrie.session.connect', 'two', stamp=NOW - timedelta(seconds=20)))
+            view = read_feed(source, 'lsi', now=NOW, transfer_status_path=status)
+            self.assertEqual(view['status'], 'HEALTHY')
+            self.assertEqual(view['active_count'], 2)
+            self.assertEqual(view['session_status'], 'ACTIVE')
+            # A later close wins even when it appears earlier in the JSONL file.
+            source.write_bytes(event('cowrie.session.closed', 'one', stamp=NOW - timedelta(seconds=1)) +
+                               source.read_bytes())
+            after = read_feed(source, 'lsi', now=NOW, transfer_status_path=status)
+            by_id = {row['session']: row for row in after['sessions']}
+            self.assertEqual(by_id['one']['status'], 'CLOSED')
+            self.assertEqual(by_id['two']['status'], 'ACTIVE')
+            self.assertEqual(after['active_count'], 1)
+            self.assertEqual(after['commands'][0]['command'], 'uptime')
+
+    def test_duplicate_close_and_stale_transfer_never_confirm_activity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, status = Path(tmp) / 'stock.jsonl', Path(tmp) / 'transfer-status.json'
+            self._status(status)
+            opening = event('cowrie.session.connect', 'one', stamp=NOW - timedelta(seconds=5))
+            closing = event('cowrie.session.closed', 'one', stamp=NOW - timedelta(seconds=1))
+            source.write_bytes(opening + opening + closing + closing)
+            view = read_feed(source, 'stock', now=NOW, transfer_status_path=status)
+            self.assertEqual(len(view['sessions']), 1)
+            self.assertEqual(view['sessions'][0]['status'], 'CLOSED')
+            self.assertEqual(view['active_count'], 0)
+            source.write_bytes(opening)
+            self._status(status, state='error')
+            delayed = read_feed(source, 'stock', now=NOW, transfer_status_path=status)
+            self.assertEqual(delayed['status'], 'STALE')
+            self.assertEqual(delayed['sessions'][0]['status'], 'OPEN, UNVERIFIED')
+            self.assertEqual(delayed['active_count'], 0)
 
     def test_stock_failure_does_not_change_lsi_view_or_detection(self):
         with tempfile.TemporaryDirectory() as tmp:

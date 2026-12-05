@@ -10,7 +10,7 @@ from lsi_cowrie.siem.dashboard import (overview_view, timeline_view, threat_view
                                        session_view, research_view, decoy_observer_view)
 from lsi_cowrie.siem.dashboard import noise_dashboard_view
 from lsi_cowrie.comparison_app import render_comparison_page
-from lsi_cowrie.live_comparison import comparison_view
+from lsi_cowrie.live_comparison import comparison_view, read_feed
 
 
 def main():
@@ -43,6 +43,7 @@ def main():
     @st.fragment(run_every=5)
     def decoy_observer():
         view = decoy_observer_view(store, source, transfer_status_path=transfer_status)
+        source_feed = read_feed(source, 'lsi', transfer_status_path=transfer_status)
         summary = view['summary']
         st.caption('LIVE SENSOR OVERVIEW  ·  ' + summary['dataset_label'])
         st.title('Decoy Observer')
@@ -79,6 +80,12 @@ def main():
                        ' · Last transfer error: ' + (transfer['last_error_code'] or 'None'))
             st.caption('Event age shows the latest observed command/session record; an idle sensor may have no new events.')
         st.caption('Last received event: ' + (summary['last_event_timestamp'] or 'Waiting for data'))
+        st.subheader('Active Sessions · recent source evidence')
+        st.metric('Recently observed active SSH sessions', source_feed['active_count'])
+        st.caption('Monitoring feed: ' + source_feed['status'] +
+                   ' · SSH session: ' + source_feed['session_status'] +
+                   ' · Source observations are separate from the SIEM collector.')
+        st.dataframe(source_feed['sessions'], use_container_width=True, hide_index=True)
         st.subheader('Live session timeline')
         st.dataframe(view['timeline'], use_container_width=True, hide_index=True)
         st.subheader('Sanitized command activity')
@@ -138,6 +145,13 @@ def main():
     @st.fragment(run_every=5)
     def live_sessions():
         view = decoy_observer_view(store, source, transfer_status_path=transfer_status)
+        source_feed = read_feed(source, 'lsi', transfer_status_path=transfer_status)
+        st.subheader('Recent source session observations')
+        st.metric('Recently observed active SSH sessions', source_feed['active_count'])
+        st.caption('Monitoring feed: ' + source_feed['status'] +
+                   ' · SSH session: ' + source_feed['session_status'])
+        st.dataframe(source_feed['sessions'], use_container_width=True, hide_index=True)
+        st.subheader('SIEM collector session history')
         st.caption(view['summary']['dataset_label'] + ' · ' + view['status'])
         rows = view['sessions']
         st.dataframe(rows, use_container_width=True, hide_index=True)
@@ -267,7 +281,9 @@ def main():
             feed = feeds[key]
             with column:
                 st.subheader(heading)
-                st.metric('Feed freshness', feed['status'])
+                st.metric('Monitoring feed', feed['status'])
+                st.metric('SSH session', feed['session_status'])
+                st.caption('Recently observed active sessions: ' + str(feed['active_count']))
                 st.caption(feed['note'])
                 if feed['error']:
                     st.warning('Source status: ' + feed['error'])

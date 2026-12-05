@@ -16,6 +16,7 @@ from .siem.dashboard import transfer_status_view
 MAX_TAIL_BYTES = 1_048_576
 MAX_LINE_BYTES = 16_384
 MAX_ROWS = 50
+ACTIVE_WINDOW_SECONDS = 60
 KINDS = {'cowrie.command.input', 'cowrie.session.connect', 'cowrie.session.closed',
          'cowrie.login.success', 'cowrie.login.failed'}
 
@@ -44,7 +45,8 @@ def _safe_text(value, limit):
 
 def read_feed(path, label, *, now=None, transfer_status_path=None):
     """Read a bounded tail of a sanitized JSONL snapshot without storing it."""
-    empty = {'source': label, 'status': 'DISCONNECTED', 'last_event': None,
+    empty = {'source': label, 'status': 'DISCONNECTED', 'session_status': 'NO ACTIVE SESSION',
+             'active_count': 0, 'last_event': None,
              'commands': [], 'sessions': [], 'malformed': 0, 'note': 'Waiting for sanitized data',
              'error': 'source_not_configured' if not path else 'source_file_missing',
              'last_successful_transfer': None, 'last_local_file_update': None,
@@ -106,39 +108,49 @@ def read_feed(path, label, *, now=None, transfer_status_path=None):
     event_age = (current - last).total_seconds()
     # Recent file modification alone cannot establish a healthy upstream feed.
     if has_status:
-        live = transfer_health == 'healthy'
+        healthy = transfer_health == 'healthy'
     else:
-        live = -5 <= file_age <= 30 and -5 <= event_age <= 60
-    sessions = {}
+        healthy = -5 <= file_age <= 30 and -5 <= event_age <= 60
+    session_events = {}
     commands = []
     for stamp, event in rows:
         sid = _safe_text(event['session'], 80)
         kind = event['eventid']
-        if kind == 'cowrie.session.connect':
-            sessions[sid] = {'session': sid, 'status': 'Opened; close not observed',
-                             'last_event': stamp.isoformat(), 'source': label}
-        elif kind == 'cowrie.session.closed':
-            sessions[sid] = {'session': sid, 'status': 'Observed disconnected',
-                             'last_event': stamp.isoformat(), 'source': label}
-        elif kind == 'cowrie.command.input':
+        session_events.setdefault(sid, []).append((stamp, kind))
+        if kind == 'cowrie.command.input':
             entered = event.get('input', '')
             commands.append({'timestamp': stamp.isoformat(), 'session': sid,
                              'command': entered if entered in SAFE_COMMANDS or entered == 'hostname'
                                         else '[command text omitted]',
                              'source': label})
-    if not live:
-        for session in sessions.values():
-            if session['status'] == 'Opened; close not observed':
-                session['status'] = 'Opened in stale data; current state unconfirmed'
-    return {'source': label, 'status': 'LIVE' if live else 'STALE',
+    sessions = []
+    for sid, entries in session_events.items():
+        opened = [stamp for stamp, kind in entries if kind == 'cowrie.session.connect']
+        closed = [stamp for stamp, kind in entries if kind == 'cowrie.session.closed']
+        if not opened and not closed:
+            continue  # A command or login alone does not establish a connection lifecycle.
+        latest = max(stamp for stamp, _ in entries)
+        age = (current - latest).total_seconds()
+        state = ('CLOSED' if closed else
+                 'ACTIVE' if healthy and opened and -5 <= age <= ACTIVE_WINDOW_SECONDS else
+                 'OPEN, UNVERIFIED')
+        sessions.append({'session': sid, 'status': state, 'last_event': latest.isoformat(),
+                         'opened_at': min(opened).isoformat() if opened else None,
+                         'closed_at': max(closed).isoformat() if closed else None,
+                         'source': label})
+    sessions.sort(key=lambda item: item['last_event'], reverse=True)
+    active_count = sum(item['status'] == 'ACTIVE' for item in sessions)
+    return {'source': label, 'status': 'HEALTHY' if healthy else 'STALE',
+            'session_status': 'ACTIVE' if active_count else 'NO ACTIVE SESSION',
+            'active_count': active_count,
             'last_event': last.isoformat(), 'commands': commands[-MAX_ROWS:][::-1],
-            'sessions': list(sessions.values())[-MAX_ROWS:][::-1], 'malformed': malformed,
-            'error': None if live else ('transfer_stale' if has_status else 'source_stale'),
+            'sessions': sessions[:MAX_ROWS], 'malformed': malformed,
+            'error': None if healthy else ('transfer_stale' if has_status else 'source_stale'),
             'last_successful_transfer': last_success, 'last_local_file_update': local_update,
             'transfer_health': transfer_health,
             '_fingerprint': hashlib.sha256(chunk).hexdigest(),
-            'note': ('Recent successful transfer; last command may be older while sensor is idle' if live and has_status
-                     else 'Recent sanitized events observed' if live
+            'note': ('Recent successful transfer; session activity is evaluated separately' if healthy and has_status
+                     else 'Recent sanitized events observed' if healthy
                      else 'Transfer or source update is stale; current sessions unconfirmed')}
 
 
@@ -150,7 +162,8 @@ def comparison_view(stock_path, lsi_path, *, now=None,
     stock = read_feed(None if same_path else stock_path, 'stock', now=now,
                       transfer_status_path=stock_transfer_status_path)
     if same_path or (stock['_fingerprint'] is not None and stock['_fingerprint'] == lsi['_fingerprint']):
-        stock = dict(stock, status='DISCONNECTED', commands=[], sessions=[],
+        stock = dict(stock, status='DISCONNECTED', session_status='NO ACTIVE SESSION',
+                     active_count=0, commands=[], sessions=[],
                      error='source_collision', note='Stock source matches LSI source; check Stock-only export configuration',
                      last_event=None, _fingerprint=None)
     common = sorted(({row['command'] for row in stock['commands']} &

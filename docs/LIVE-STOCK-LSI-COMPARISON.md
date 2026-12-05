@@ -113,15 +113,20 @@ $env:LSI_STOCK_EVENTS_SOURCE = Join-Path $env:LOCALAPPDATA 'lsi-cowrie-stock-soc
 
 Only the latest 1 MiB and 50 recent rows from each file are displayed. The
 reader ignores malformed, duplicate, oversized, and partial JSONL lines.
-`LIVE` means both the local file and its newest event are recent; it is not a
-proof of upstream container health. With the separate Stock transfer-status
-file present, `LIVE` means a successful recent Windows transfer, even when
-the latest event is old because the sensor is idle. The page shows transfer
-health and last successful transfer separately from the newest observed
-event. An open session means only that its close event was not observed; it
-is never presented as a confirmed active SSH connection. `STALE` means the
-transfer is stale or its status is unavailable, and open sessions are labeled
-unconfirmed.
+**Monitoring feed** and **SSH session** are separate indicators. `HEALTHY`
+means a recent successful Windows transfer when a transfer-status file is
+available; it does not mean someone is connected. Without transfer metadata,
+the page uses recent local file and event timestamps. `STALE` means that
+evidence is old, and `DISCONNECTED` means the file is missing or unreadable.
+The page shows the last successful transfer separately from the newest
+observed event. A session is `ACTIVE` only when an open event has sufficiently
+recent activity and the feed is healthy. A close event makes it `CLOSED` even
+if earlier open/command records appear later in the file. If an open session
+has no recent activity or the feed is stale, it is `OPEN, UNVERIFIED`.
+An idle but healthy feed can correctly show `NO ACTIVE SESSION`. The source
+view can show recent LSI observations while the SIEM collector is behind; its
+session IDs are source IDs, while SQLite uses separately aliased IDs. No
+event-only view can prove that a silent SSH client remains connected forever.
 `DISCONNECTED` means the configured file is missing or unreadable. An idle
 but functioning sensor can therefore show `STALE`. Commands outside the
 diagnostic allowlist display as **[command text omitted]**, protecting
